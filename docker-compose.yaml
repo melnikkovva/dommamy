@@ -1,7 +1,7 @@
 services:
   db:
     image: mysql:8
-    command: --bind-address=127.0.0.1 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --bind-address=0.0.0.0 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_DATABASE: fund
@@ -31,14 +31,12 @@ services:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s
       retries: 20
-    network_mode: host
-
   backend:
     build: ./backend
     restart: on-failure
     environment:
-      HTTP_ADDR: 127.0.0.1:8080
-      DATABASE_URL: fund:${DB_PASSWORD}@tcp(127.0.0.1:3306)/fund?parseTime=true&charset=utf8mb4
+      HTTP_ADDR: 0.0.0.0:8080
+      DATABASE_URL: fund:${DB_PASSWORD}@tcp(db:3306)/fund?parseTime=true&charset=utf8mb4
       FILES_DIR: /app/uploads
       AUTH_SECRET: ${AUTH_SECRET}
       LEARN_API_BASE_URL: ${LEARN_API_BASE_URL}
@@ -49,14 +47,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    network_mode: host
-
-  frontend:
-    build: ./frontend
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
     restart: on-failure
     depends_on:
       - backend
-    network_mode: host
+    ports:
+      - "80:80"
 
 volumes:
   dbdata:
