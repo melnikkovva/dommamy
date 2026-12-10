@@ -5,16 +5,16 @@ import (
 	"log"
 	"time"
 
-	consultationmysql "backend/internal/consultation/infrastructure/mysql"
-	consultationhttp "backend/internal/consultation/interfaces/httpapi"
 	"backend/internal/child"
 	childapi "backend/internal/child/api"
 	childmysql "backend/internal/child/mysql"
-	documentadapter "backend/internal/document/infrastructure/adapter"
+	consultationmysql "backend/internal/consultation/infrastructure/mysql"
+	consultationhttp "backend/internal/consultation/interfaces/httpapi"
 	documentcommand "backend/internal/document/application/command"
+	documentadapter "backend/internal/document/infrastructure/adapter"
 	documentmysql "backend/internal/document/infrastructure/mysql"
-	documenthttp "backend/internal/document/interfaces/httpapi"
 	documentstorage "backend/internal/document/infrastructure/storage"
+	documenthttp "backend/internal/document/interfaces/httpapi"
 	"backend/internal/donor"
 	donorapi "backend/internal/donor/api"
 	donormysql "backend/internal/donor/mysql"
@@ -24,38 +24,37 @@ import (
 	"backend/internal/help"
 	helpapi "backend/internal/help/api"
 	helpmysql "backend/internal/help/mysql"
+	"backend/internal/ipr"
+	iprapi "backend/internal/ipr/api"
+	iprmysql "backend/internal/ipr/mysql"
+	learncommand "backend/internal/learn/application/command"
 	learndomain "backend/internal/learn/domain"
 	learnadapter "backend/internal/learn/infrastructure/adapter"
 	learnclient "backend/internal/learn/infrastructure/client"
-	learncommand "backend/internal/learn/application/command"
 	learnmysql "backend/internal/learn/infrastructure/mysql"
 	lifecyclecommand "backend/internal/lifecycle/application/command"
 	lifecyclemysql "backend/internal/lifecycle/infrastructure/mysql"
 	lifecyclehttp "backend/internal/lifecycle/interfaces/httpapi"
-	motheradapter "backend/internal/mother/infrastructure/adapter"
 	mothercommand "backend/internal/mother/application/command"
-	mothermysql "backend/internal/mother/infrastructure/mysql"
-	motherhttp "backend/internal/mother/interfaces/httpapi"
 	motherquery "backend/internal/mother/application/query"
+	motheradapter "backend/internal/mother/infrastructure/adapter"
+	mothermysql "backend/internal/mother/infrastructure/mysql"
 	motherstorage "backend/internal/mother/infrastructure/storage"
+	motherhttp "backend/internal/mother/interfaces/httpapi"
 	profilecommand "backend/internal/profile/application/command"
 	profilemysql "backend/internal/profile/infrastructure/mysql"
 	profilehttp "backend/internal/profile/interfaces/httpapi"
 	"backend/internal/report"
 	reportapi "backend/internal/report/api"
 	reportmysql "backend/internal/report/mysql"
-	"backend/internal/secretInfo"
-	secretinfoapi "backend/internal/secretInfo/api"
-	secretinfomysql "backend/internal/secretInfo/mysql"
 	"backend/internal/shared/httpx"
 	"backend/internal/user"
 	userapi "backend/internal/user/api"
 	usermysql "backend/internal/user/mysql"
-	watchingmysql "backend/internal/watching/mysql"
 
+	requestcommand "backend/internal/request/application/command"
 	requestadapter "backend/internal/request/infrastructure/adapter"
 	requestmysql "backend/internal/request/infrastructure/mysql"
-	requestcommand "backend/internal/request/application/command"
 	requesthttp "backend/internal/request/interfaces/httpapi"
 )
 
@@ -71,9 +70,7 @@ func NewDependencyContainer(cfg Config, conns *ConnectionContainer) (*Dependency
 
 	motherDirectory, motherHandler := wireMother(db, cfg.FilesDir)
 
-	secretHandler := wireSecretInfo(db, motherDirectory)
-
-	helpHandler, helpService := wireHelp(db, motherDirectory)
+	helpHandler, helpService := wireHelp(db, motherDirectory, cfg.FilesDir)
 
 	childHandler := wireChild(db, motherDirectory)
 
@@ -97,14 +94,16 @@ func NewDependencyContainer(cfg Config, conns *ConnectionContainer) (*Dependency
 	reportHandler := wireReport(db)
 	userHandler := wireUser(db, cfg)
 	consultationHandler := wireConsultation(db)
+	iprHandler := iprapi.New(ipr.NewService(iprmysql.NewRepo(db), motherDirectory))
 
 	syncHandler, linkHandler := wireLearn(db, motherDirectory, cfg)
 
 	return &DependencyContainer{
 		routers: []httpx.Router{
-			helpHandler, motherHandler, secretHandler, childHandler, eventHandler,
+			helpHandler, motherHandler, childHandler, eventHandler,
 			profileHandler, lifecycleHandler, requestHandler, documentHandler,
 			donorHandler, reportHandler, userHandler, consultationHandler,
+			iprHandler,
 		},
 		filesDir:    cfg.FilesDir,
 		learnWorker: NewLearnSyncWorker(syncHandler, linkHandler, isLearnEnabled(cfg), 5*time.Minute),
@@ -125,7 +124,6 @@ func wireMother(db *sql.DB, filesDir string) (motherDirectory *motheradapter.Mot
 		mothercommand.NewUploadPhotoHandler(motherRepo, photoStorage, motherReads),
 		mothercommand.NewSoftDeleteHandler(motherRepo),
 		motherquery.NewGetCoursesHandler(motherReads, learnStatsAdapter),
-		motherquery.NewGetIPRHandler(motherReads, learnStatsAdapter),
 		motherReads,
 		linkRepo,
 		learnerAdapter,
@@ -134,15 +132,9 @@ func wireMother(db *sql.DB, filesDir string) (motherDirectory *motheradapter.Mot
 	return
 }
 
-func wireSecretInfo(db *sql.DB, mothers *motheradapter.MotherDirectory) httpx.Router {
-	watchingRepo := watchingmysql.NewRepo(db)
-	secretService := secretInfo.NewService(secretinfomysql.NewRepo(db), mothers, watchingRepo)
-	return secretinfoapi.New(secretService)
-}
-
-func wireHelp(db *sql.DB, mothers *motheradapter.MotherDirectory) (handler httpx.Router, service *help.Service) {
+func wireHelp(db *sql.DB, mothers *motheradapter.MotherDirectory, filesDir string) (handler httpx.Router, service *help.Service) {
 	service = help.NewService(helpmysql.NewRepo(db), mothers)
-	return helpapi.New(service), service
+	return helpapi.New(service, filesDir), service
 }
 
 func wireChild(db *sql.DB, mothers *motheradapter.MotherDirectory) httpx.Router {
@@ -249,6 +241,6 @@ func wireConsultation(db *sql.DB) httpx.Router {
 	return consultationhttp.NewHandler(consultationmysql.NewRepo(db))
 }
 
-func (d *DependencyContainer) Routers() []httpx.Router        { return d.routers }
-func (d *DependencyContainer) FilesDir() string                { return d.filesDir }
+func (d *DependencyContainer) Routers() []httpx.Router           { return d.routers }
+func (d *DependencyContainer) FilesDir() string                  { return d.filesDir }
 func (d *DependencyContainer) LearnSyncWorker() *LearnSyncWorker { return d.learnWorker }

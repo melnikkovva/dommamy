@@ -21,7 +21,11 @@ export default function RequestsTab({ motherId }: { motherId: number }) {
           {data.map((r) => (
             <tr key={r.id}>
               <td>{fmtDate(r.created_at)}</td>
-              <td><strong>{label(kindNames, r.kind)}</strong><br /><span className="muted">{r.description}</span></td>
+              <td>
+                <strong>{label(kindNames, r.kind)}</strong>
+                <div className="muted">Что нужно: {r.description || 'Не указано'}</div>
+                {r.situation && <div className="muted">Почему нужна помощь: {r.situation}</div>}
+              </td>
               <td><RequestBadge status={r.status} /></td>
               <td>{r.comment || '—'}</td>
             </tr>

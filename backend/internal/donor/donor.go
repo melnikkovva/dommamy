@@ -8,31 +8,38 @@ import (
 const (
 	KindPerson  = "person"
 	KindCompany = "company"
+
+	DonationMoney = "money"
+	DonationGoods = "goods"
 )
 
 type Donor struct {
-	Id int
-	Name string
-	Kind string
-	Phone string
-	Email string
-	Comment string
+	Id        int
+	Name      string
+	Kind      string
+	Phone     string
+	Email     string
+	Comment   string
 	CreatedAt time.Time
 }
 
 type Summary struct {
 	Donor
-	Total int 
-	Count int 
+	Total         int
+	Count         int
+	GoodsQuantity int
 }
 
 type Donation struct {
-	Id int
-	DonorId int
-	Amount int
-	Date string 
-	Comment string
-	CreatedAt time.Time
+	Id              int
+	DonorId         int
+	Type            string
+	Amount          int
+	ItemDescription string
+	Quantity        int
+	Date            string
+	Comment         string
+	CreatedAt       time.Time
 }
 
 func (d *Donor) Validate() error {
@@ -52,9 +59,26 @@ func (d *Donor) Validate() error {
 	return nil
 }
 
-func NewDonation(donorId, amount int, date, comment string, now time.Time) (*Donation, error) {
-	if amount <= 0 {
-		return nil, ErrorAmount
+func NewDonation(donorId int, donationType string, amount int, itemDescription string, quantity int, date, comment string, now time.Time) (*Donation, error) {
+	if donationType == "" {
+		donationType = DonationMoney
+	}
+	switch donationType {
+	case DonationMoney:
+		if amount <= 0 {
+			return nil, ErrorAmount
+		}
+	case DonationGoods:
+		itemDescription = strings.TrimSpace(itemDescription)
+		if itemDescription == "" {
+			return nil, ErrorItemDescription
+		}
+		if quantity <= 0 {
+			return nil, ErrorQuantity
+		}
+		amount = 0
+	default:
+		return nil, ErrorDonationType
 	}
 	today := now.Format("2006-01-02")
 	date = strings.TrimSpace(date)
@@ -65,10 +89,13 @@ func NewDonation(donorId, amount int, date, comment string, now time.Time) (*Don
 		return nil, ErrorDate
 	}
 	return &Donation{
-		DonorId: donorId,
-		Amount: amount,
-		Date: date,
-		Comment: strings.TrimSpace(comment),
-		CreatedAt: now,
+		DonorId:         donorId,
+		Type:            donationType,
+		Amount:          amount,
+		ItemDescription: itemDescription,
+		Quantity:        quantity,
+		Date:            date,
+		Comment:         strings.TrimSpace(comment),
+		CreatedAt:       now,
 	}, nil
 }

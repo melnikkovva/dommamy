@@ -10,7 +10,7 @@ import (
 	"backend/internal/event/domain"
 )
 
-const eventColumns = "e.id, e.type_id, e.title, e.starts_at, e.place, e.max_people"
+const eventColumns = "e.id, e.type_id, e.title, e.starts_at, e.ends_at, e.place, e.max_people"
 
 type DBTX interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -24,8 +24,8 @@ type repository struct{ q DBTX }
 
 func (r *repository) Add(ctx context.Context, e domain.Event) (id int, err error) {
 	res, err := r.q.ExecContext(ctx,
-		"INSERT INTO event (type_id, title, starts_at, place, max_people) VALUES (?, ?, ?, ?, ?)",
-		e.TypeID(), e.Title(), e.StartsAt(), e.Place(), e.MaxPeople(),
+		"INSERT INTO event (type_id, title, starts_at, ends_at, place, max_people) VALUES (?, ?, ?, ?, ?, ?)",
+		e.TypeID(), e.Title(), e.StartsAt(), e.EndsAt(), e.Place(), e.MaxPeople(),
 	)
 	if err != nil {
 		return 0, err
@@ -48,7 +48,7 @@ func (r *repository) ByIDForUpdate(ctx context.Context, id int) (domain.Event, e
 func (r *repository) byID(ctx context.Context, id int, lock string) (domain.Event, error) {
 	var s domain.Snapshot
 	err := r.q.QueryRowContext(ctx, "SELECT "+eventColumns+" FROM event e WHERE e.id = ?"+lock, id).
-		Scan(&s.ID, &s.TypeID, &s.Title, &s.StartsAt, &s.Place, &s.MaxPeople)
+		Scan(&s.ID, &s.TypeID, &s.Title, &s.StartsAt, &s.EndsAt, &s.Place, &s.MaxPeople)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Event{}, domain.ErrNotFound
 	}
@@ -58,15 +58,15 @@ func (r *repository) byID(ctx context.Context, id int, lock string) (domain.Even
 	return domain.Restore(s), nil
 }
 
-func (r *repository) CountParticipants(ctx context.Context, eventID int) (int, error) {
+func (r *repository) CountConfirmedParticipants(ctx context.Context, eventID int) (int, error) {
 	var n int
-	err := r.q.QueryRowContext(ctx, "SELECT COUNT(*) FROM participation WHERE event_id = ?", eventID).Scan(&n)
+	err := r.q.QueryRowContext(ctx, "SELECT COUNT(*) FROM participation WHERE event_id = ? AND call_status = 'coming'", eventID).Scan(&n)
 	return n, err
 }
 
 func (r *repository) AddParticipant(ctx context.Context, eventID int, motherID int) error {
 	_, err := r.q.ExecContext(ctx,
-		"INSERT INTO participation (event_id, mother_id, status) VALUES (?, ?, 'registered')",
+		"INSERT INTO participation (event_id, mother_id, call_status, attendance_status) VALUES (?, ?, 'not_called', 'pending')",
 		eventID, motherID,
 	)
 	if err != nil {
@@ -91,24 +91,35 @@ func (r *repository) HasParticipation(ctx context.Context, eventID int, motherID
 	return err == nil, err
 }
 
-func (r *repository) GetParticipation(ctx context.Context, eventID int, motherID int) (domain.ParticipationStatus, error) {
-	var status string
+func (r *repository) GetParticipant(ctx context.Context, eventID int, motherID int) (domain.ParticipantSnapshot, error) {
+	var participant domain.ParticipantSnapshot
 	err := r.q.QueryRowContext(ctx,
-		"SELECT status FROM participation WHERE event_id = ? AND mother_id = ?",
+		"SELECT mother_id, call_status, attendance_status, call_note FROM participation WHERE event_id = ? AND mother_id = ?",
 		eventID, motherID,
-	).Scan(&status)
+	).Scan(&participant.MotherID, &participant.CallStatus, &participant.AttendanceStatus, &participant.CallNote)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", domain.ErrNotRegistered
+		return domain.ParticipantSnapshot{}, domain.ErrNotRegistered
 	}
 	if err != nil {
-		return "", err
+		return domain.ParticipantSnapshot{}, err
 	}
-	return domain.ParticipationStatus(status), nil
+	return participant, nil
 }
 
-func (r *repository) SetParticipationStatus(ctx context.Context, eventID int, motherID int, status domain.ParticipationStatus) error {
+func (r *repository) SetCallStatus(ctx context.Context, eventID int, motherID int, status domain.CallStatus, note *string) error {
+	query := "UPDATE participation SET call_status = ? WHERE event_id = ? AND mother_id = ?"
+	args := []any{status, eventID, motherID}
+	if note != nil {
+		query = "UPDATE participation SET call_status = ?, call_note = ? WHERE event_id = ? AND mother_id = ?"
+		args = []any{status, *note, eventID, motherID}
+	}
+	_, err := r.q.ExecContext(ctx, query, args...)
+	return err
+}
+
+func (r *repository) SetAttendanceStatus(ctx context.Context, eventID int, motherID int, status domain.AttendanceStatus) error {
 	_, err := r.q.ExecContext(ctx,
-		"UPDATE participation SET status = ? WHERE event_id = ? AND mother_id = ?",
+		"UPDATE participation SET attendance_status = ? WHERE event_id = ? AND mother_id = ?",
 		status, eventID, motherID,
 	)
 	return err

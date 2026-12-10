@@ -11,6 +11,7 @@ type CreateEvent struct {
 	TypeID    int
 	Title     string
 	StartsAt  time.Time
+	EndsAt    time.Time
 	Place     string
 	MaxPeople int
 }
@@ -28,7 +29,7 @@ type createEventHandler struct {
 }
 
 func (h *createEventHandler) Handle(ctx context.Context, cmd CreateEvent) (id int, err error) {
-	e, err := domain.NewEvent(cmd.TypeID, cmd.Title, cmd.StartsAt, cmd.Place, cmd.MaxPeople)
+	e, err := domain.NewEvent(cmd.TypeID, cmd.Title, cmd.StartsAt, cmd.EndsAt, cmd.Place, cmd.MaxPeople)
 	if err != nil {
 		return 0, err
 	}

@@ -26,10 +26,11 @@ function NewRequestModal({ mothers, onClose, onSaved }: { mothers: Mother[]; onC
   const [motherId, setMotherId] = useState(mothers.length > 0 ? String(mothers[0].id) : '')
   const [kind, setKind] = useState('food')
   const [description, setDescription] = useState('')
+  const [situation, setSituation] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault()
     try {
-      await createRequest(Number(motherId), kind, description)
+      await createRequest(Number(motherId), kind, description, situation)
       toast('Запрос записан')
       onSaved()
     } catch (err) {
@@ -53,8 +54,11 @@ function NewRequestModal({ mothers, onClose, onSaved }: { mothers: Mother[]; onC
             ))}
           </select>
         </Field>
-        <Field label="Описание со слов мамы">
-          <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Field label="Что именно нужно? *">
+          <textarea rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} required />
+        </Field>
+        <Field label="Почему нужна помощь? *">
+          <textarea rows={3} maxLength={2000} value={situation} onChange={(e) => setSituation(e.target.value)} required />
         </Field>
         <div className="dialog-buttons">
           <button type="button" className="btn" onClick={onClose}>Отмена</button>
@@ -142,7 +146,11 @@ export default function RequestsPage() {
                     <tr key={r.id}>
                       <td>{fmtDate(r.created_at)}</td>
                       <td><Link to={'/mothers/' + r.mother_id}><strong>{names[r.mother_id] || 'Мама № ' + r.mother_id}</strong></Link></td>
-                      <td><strong>{label(kindNames, r.kind)}</strong><br /><span className="muted">{r.description}</span></td>
+                      <td>
+                        <strong>{label(kindNames, r.kind)}</strong>
+                        <div className="muted">Что нужно: {r.description || 'Не указано'}</div>
+                        {r.situation && <div className="muted">Почему нужна помощь: {r.situation}</div>}
+                      </td>
                       <td><RequestBadge status={r.status} /></td>
                       <td>{r.comment || '—'}</td>
                       <td>

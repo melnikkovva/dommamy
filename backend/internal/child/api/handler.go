@@ -24,20 +24,24 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type childRequest struct {
-	FirstName string `json:"first_name"`
-	BirthDate string `json:"birth_date"`
+	FirstName  string `json:"first_name"`
+	LastName   string `json:"last_name"`
+	Patronymic string `json:"patronymic"`
+	BirthDate  string `json:"birth_date"`
 }
 
 type childResponse struct {
-	Id int `json:"id"`
-	MotherId int `json:"mother_id"`
-	FirstName string `json:"first_name"`
-	BirthDate string `json:"birth_date"`
+	Id         int    `json:"id"`
+	MotherId   int    `json:"mother_id"`
+	FirstName  string `json:"first_name"`
+	LastName   string `json:"last_name"`
+	Patronymic string `json:"patronymic"`
+	BirthDate  string `json:"birth_date"`
 }
 
 func handleToResponse(c *child.Child) childResponse {
 	return childResponse{
-		Id: c.Id, MotherId: c.MotherId, FirstName: c.FirstName,
+		Id: c.Id, MotherId: c.MotherId, FirstName: c.FirstName, LastName: c.LastName, Patronymic: c.Patronymic,
 		BirthDate: c.BirthDate.Format(httpx.APITime),
 	}
 }
@@ -70,10 +74,10 @@ func (h *Handler) add(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c, err := h.s.Add(r.Context(), motherId, req.FirstName, birth)
+	c, err := h.s.Add(r.Context(), motherId, req.FirstName, req.LastName, req.Patronymic, birth)
 	if err != nil {
 		switch {
-		case errors.Is(err, child.ErrorName), errors.Is(err, child.ErrorBirth),
+		case errors.Is(err, child.ErrorName), errors.Is(err, child.ErrorLastName), errors.Is(err, child.ErrorBirth),
 			errors.Is(err, child.ErrorMother), errors.Is(err, child.ErrorNoMother):
 			httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		default:

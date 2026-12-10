@@ -55,21 +55,29 @@ func (s Status) CanChangeTo(to Status) bool {
 }
 
 type Request struct {
-	id, motherID, helpID int
-	kind                 Kind
-	description          string
-	status               Status
-	comment              string
-	source               Source
-	createdAt, updatedAt time.Time
+	id, motherID, helpID   int
+	kind                   Kind
+	description, situation string
+	status                 Status
+	comment                string
+	source                 Source
+	createdAt, updatedAt   time.Time
 }
 
-func NewRequest(motherID int, kind Kind, description string, source Source, now time.Time) (Request, error) {
+func NewRequest(motherID int, kind Kind, description, situation string, source Source, now time.Time) (Request, error) {
 	if motherID <= 0 {
 		return Request{}, ErrMotherNotSpecified
 	}
 	if !kind.Valid() {
 		return Request{}, ErrInvalidKind
+	}
+	description = strings.TrimSpace(description)
+	if description == "" {
+		return Request{}, ErrDescriptionRequired
+	}
+	situation = strings.TrimSpace(situation)
+	if situation == "" {
+		return Request{}, ErrSituationRequired
 	}
 	if !source.Valid() {
 		return Request{}, ErrInvalidSource
@@ -77,7 +85,8 @@ func NewRequest(motherID int, kind Kind, description string, source Source, now 
 	return Request{
 		motherID:    motherID,
 		kind:        kind,
-		description: strings.TrimSpace(description),
+		description: description,
+		situation:   situation,
 		status:      StatusNew,
 		source:      source,
 		createdAt:   now,
@@ -123,15 +132,15 @@ func (r *Request) Fulfill(helpID int, now time.Time) error {
 func (r Request) MotherID() int { return r.motherID }
 
 type Snapshot struct {
-	ID, MotherID, HelpID                      int
-	Kind, Description, Status, Comment, Source string
-	CreatedAt, UpdatedAt                      time.Time
+	ID, MotherID, HelpID                                  int
+	Kind, Description, Situation, Status, Comment, Source string
+	CreatedAt, UpdatedAt                                  time.Time
 }
 
 func Restore(s Snapshot) Request {
 	return Request{
 		id: s.ID, motherID: s.MotherID, helpID: s.HelpID,
-		kind: Kind(s.Kind), description: s.Description,
+		kind: Kind(s.Kind), description: s.Description, situation: s.Situation,
 		status: Status(s.Status), comment: s.Comment, source: Source(s.Source),
 		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
@@ -140,7 +149,7 @@ func Restore(s Snapshot) Request {
 func (r Request) Snapshot() Snapshot {
 	return Snapshot{
 		ID: r.id, MotherID: r.motherID, HelpID: r.helpID,
-		Kind: string(r.kind), Description: r.description,
+		Kind: string(r.kind), Description: r.description, Situation: r.situation,
 		Status: string(r.status), Comment: r.comment, Source: string(r.source),
 		CreatedAt: r.createdAt, UpdatedAt: r.updatedAt,
 	}

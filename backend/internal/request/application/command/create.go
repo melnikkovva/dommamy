@@ -11,6 +11,7 @@ type CreateRequest struct {
 	MotherID    int
 	Kind        string
 	Description string
+	Situation   string
 	Source      string
 }
 
@@ -29,7 +30,7 @@ type createRequestHandler struct {
 }
 
 func (h *createRequestHandler) Handle(ctx context.Context, cmd CreateRequest) (int, error) {
-	req, err := domain.NewRequest(cmd.MotherID, domain.Kind(cmd.Kind), cmd.Description, domain.Source(cmd.Source), h.now())
+	req, err := domain.NewRequest(cmd.MotherID, domain.Kind(cmd.Kind), cmd.Description, cmd.Situation, domain.Source(cmd.Source), h.now())
 	if err != nil {
 		return 0, err
 	}

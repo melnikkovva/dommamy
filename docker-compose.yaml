@@ -17,10 +17,16 @@ services:
       - ./migrations/add_mom_role.sql:/docker-entrypoint-initdb.d/006_add_mom_role.sql
       - ./migrations/add_mother_learn_link.sql:/docker-entrypoint-initdb.d/007_add_mother_learn_link.sql
       - ./migrations/add_soft_delete.sql:/docker-entrypoint-initdb.d/008_add_soft_delete.sql
-      - ./migrations/add_ipr.sql:/docker-entrypoint-initdb.d/009_add_ipr.sql
       - ./migrations/add_consultation.sql:/docker-entrypoint-initdb.d/010_add_consultation.sql
       - ./migrations/add_problem_type.sql:/docker-entrypoint-initdb.d/011_add_problem_type.sql
       - ./migrations/add_user_soft_delete.sql:/docker-entrypoint-initdb.d/012_add_user_soft_delete.sql
+      - ./migrations/add_child_last_name.sql:/docker-entrypoint-initdb.d/013_add_child_last_name.sql
+      - ./migrations/remove_protected_info.sql:/docker-entrypoint-initdb.d/014_remove_protected_info.sql
+      - ./migrations/add_donation_goods.sql:/docker-entrypoint-initdb.d/015_add_donation_goods.sql
+      - ./migrations/add_help_request_situation.sql:/docker-entrypoint-initdb.d/016_add_help_request_situation.sql
+      - ./migrations/add_child_patronymic.sql:/docker-entrypoint-initdb.d/017_add_child_patronymic.sql
+      - ./migrations/replace_ipr.sql:/docker-entrypoint-initdb.d/018_replace_ipr.sql
+      - ./migrations/add_event_call_attendance.sql:/docker-entrypoint-initdb.d/019_add_event_call_attendance.sql
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s

@@ -15,7 +15,7 @@ export function RequestBadge({ status }: { status: string }) {
   return <Badge text={label(requestStatusNames, status)} kind={kind} />
 }
 export function ParticipantBadge({ status }: { status: string }) {
-  const kind = status === 'came' ? 'ok' : status === 'absent' ? 'muted' : 'wait'
+  const kind = status === 'came' || status === 'coming' ? 'ok' : status === 'absent' || status === 'not_coming' ? 'muted' : 'wait'
   return <Badge text={label(participantStatusNames, status)} kind={kind} />
 }
 export function DocBadge({ status }: { status: string }) {

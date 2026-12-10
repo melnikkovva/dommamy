@@ -56,7 +56,8 @@ func (r *Repo) DonorById(id int) (*donor.Donor, error) {
 func (r *Repo) ListDonors(q string) ([]*donor.Summary, error) {
 	rows, err := r.db.Query(
 		`SELECT d.id, d.name, d.kind, d.phone, d.email, d.comment, d.created_at,
-		        COALESCE(SUM(n.amount), 0), COUNT(n.id)
+		        COALESCE(SUM(n.amount), 0), COUNT(n.id),
+		        COALESCE(SUM(CASE WHEN n.donation_type = 'goods' THEN n.quantity ELSE 0 END), 0)
 		 FROM donor d
 		 LEFT JOIN donation n ON n.donor_id = d.id
 		 WHERE d.name LIKE CONCAT('%', ?, '%') OR d.phone LIKE CONCAT('%', ?, '%')
@@ -72,7 +73,7 @@ func (r *Repo) ListDonors(q string) ([]*donor.Summary, error) {
 	for rows.Next() {
 		s := &donor.Summary{}
 		err := rows.Scan(&s.Id, &s.Name, &s.Kind, &s.Phone, &s.Email, &s.Comment, &s.CreatedAt,
-			&s.Total, &s.Count)
+			&s.Total, &s.Count, &s.GoodsQuantity)
 		if err != nil {
 			return nil, err
 		}
@@ -83,8 +84,8 @@ func (r *Repo) ListDonors(q string) ([]*donor.Summary, error) {
 
 func (r *Repo) SaveDonation(n *donor.Donation) error {
 	res, err := r.db.Exec(
-		"INSERT INTO donation (donor_id, amount, donated_at, comment, created_at) VALUES (?, ?, ?, ?, ?)",
-		n.DonorId, n.Amount, n.Date, n.Comment, n.CreatedAt,
+		"INSERT INTO donation (donor_id, donation_type, amount, item_description, quantity, donated_at, comment, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		n.DonorId, n.Type, n.Amount, n.ItemDescription, n.Quantity, n.Date, n.Comment, n.CreatedAt,
 	)
 	if err != nil {
 		return err
@@ -99,7 +100,7 @@ func (r *Repo) SaveDonation(n *donor.Donation) error {
 
 func (r *Repo) DonationsByDonor(donorId int) ([]*donor.Donation, error) {
 	rows, err := r.db.Query(
-		`SELECT id, donor_id, amount, DATE_FORMAT(donated_at, '%Y-%m-%d'), comment, created_at
+		`SELECT id, donor_id, donation_type, amount, item_description, quantity, DATE_FORMAT(donated_at, '%Y-%m-%d'), comment, created_at
 		 FROM donation WHERE donor_id = ? ORDER BY donated_at DESC, id DESC`, donorId,
 	)
 	if err != nil {
@@ -110,7 +111,7 @@ func (r *Repo) DonationsByDonor(donorId int) ([]*donor.Donation, error) {
 	result := []*donor.Donation{}
 	for rows.Next() {
 		n := &donor.Donation{}
-		if err := rows.Scan(&n.Id, &n.DonorId, &n.Amount, &n.Date, &n.Comment, &n.CreatedAt); err != nil {
+		if err := rows.Scan(&n.Id, &n.DonorId, &n.Type, &n.Amount, &n.ItemDescription, &n.Quantity, &n.Date, &n.Comment, &n.CreatedAt); err != nil {
 			return nil, err
 		}
 		result = append(result, n)

@@ -1,0 +1,1 @@
+ALTER TABLE child ADD COLUMN last_name VARCHAR(50) NOT NULL DEFAULT '' AFTER first_name;

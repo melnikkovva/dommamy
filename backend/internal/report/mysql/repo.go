@@ -54,9 +54,66 @@ func (r *Repo) AidTotals(from, to string) ([]report.KindTotal, error) {
 	return result, rows.Err()
 }
 
+func (r *Repo) DonorRows(from, to string) ([]report.DonorRow, error) {
+	rows, err := r.db.Query(
+		`SELECT d.name, d.phone, d.email,
+		        COALESCE(SUM(CASE WHEN n.donation_type = 'money' THEN n.amount ELSE 0 END), 0),
+		        COALESCE(SUM(CASE WHEN n.donation_type = 'goods' THEN n.quantity ELSE 0 END), 0)
+		 FROM donor d JOIN donation n ON n.donor_id = d.id
+		 WHERE n.donated_at >= ? AND n.donated_at < DATE_ADD(?, INTERVAL 1 DAY)
+		 GROUP BY d.id
+		 ORDER BY d.name`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []report.DonorRow{}
+	for rows.Next() {
+		var d report.DonorRow
+		if err := rows.Scan(&d.Name, &d.Phone, &d.Email, &d.Money, &d.GoodsQuantity); err != nil {
+			return nil, err
+		}
+		result = append(result, d)
+	}
+	return result, rows.Err()
+}
+
+func (r *Repo) ChildrenRows(ageFrom, ageTo string) ([]report.ChildrenRow, error) {
+	where := ""
+	args := []interface{}{}
+	if ageFrom != "" {
+		where += " AND TIMESTAMPDIFF(YEAR, c.birth_date, CURRENT_DATE()) >= ?"
+		args = append(args, ageFrom)
+	}
+	if ageTo != "" {
+		where += " AND TIMESTAMPDIFF(YEAR, c.birth_date, CURRENT_DATE()) <= ?"
+		args = append(args, ageTo)
+	}
+	rows, err := r.db.Query(
+		`SELECT CONCAT_WS(' ', NULLIF(m.last_name, ''), NULLIF(m.first_name, '')),
+		        CONCAT_WS(' ', NULLIF(c.last_name, ''), NULLIF(c.first_name, ''), NULLIF(c.patronymic, '')),
+		        TIMESTAMPDIFF(YEAR, c.birth_date, CURRENT_DATE())
+		 FROM child c JOIN mother m ON m.id = c.mother_id
+		 WHERE 1 = 1`+where+`
+		 ORDER BY m.last_name, m.first_name, c.last_name, c.first_name, c.patronymic`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []report.ChildrenRow{}
+	for rows.Next() {
+		var child report.ChildrenRow
+		if err := rows.Scan(&child.Parent, &child.Child, &child.Age); err != nil {
+			return nil, err
+		}
+		result = append(result, child)
+	}
+	return result, rows.Err()
+}
+
 func (r *Repo) EventRows(from, to string) ([]report.EventRow, error) {
 	rows, err := r.db.Query(
-		"SELECT DATE_FORMAT(e.starts_at, '%Y-%m-%d %H:%i'), e.title, t.name, e.place, p.mother_id, CONCAT(m.last_name, ' ', m.first_name), p.status "+
+		"SELECT DATE_FORMAT(e.starts_at, '%Y-%m-%d %H:%i'), e.title, t.name, e.place, p.mother_id, CONCAT(m.last_name, ' ', m.first_name), p.attendance_status "+
 			"FROM participation p JOIN event e ON e.id = p.event_id JOIN event_type t ON t.id = e.type_id JOIN mother m ON m.id = p.mother_id "+
 			"WHERE e.starts_at >= ? AND e.starts_at < DATE_ADD(?, INTERVAL 1 DAY) "+
 			"ORDER BY e.starts_at DESC, m.last_name", from, to)

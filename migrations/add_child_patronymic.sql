@@ -1,0 +1,1 @@
+ALTER TABLE child ADD COLUMN patronymic VARCHAR(50) NOT NULL DEFAULT '' AFTER last_name;

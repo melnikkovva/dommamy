@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getMothers } from '../api/mothers'
@@ -7,6 +7,7 @@ import { errorText } from '../api/client'
 import { useLoad } from '../hooks/useLoad'
 import LoadState from '../components/LoadState'
 import Field from '../components/Field'
+import CheckLink from '../components/CheckLink'
 import { useToast } from '../components/Toast'
 import { fmtDate, fullName, namesById } from '../utils/format'
 import { kindNames, label, sumText } from '../utils/labels'
@@ -18,7 +19,8 @@ export default function HelpPage() {
   const [requestId, setRequestId] = useState(params.get('request') || '')
   const [kind, setKind] = useState('food')
   const [sum, setSum] = useState('')
-  const [checkUrl, setCheckUrl] = useState('')
+  const [checkFile, setCheckFile] = useState<File | null>(null)
+  const checkFileInput = useRef<HTMLInputElement>(null)
   const { data, error, reload } = useLoad(async () => {
     const [mothers, help, requests] = await Promise.all([getMothers(), getHelp(), getRequests('')])
     return { mothers, help, requests }
@@ -37,7 +39,7 @@ export default function HelpPage() {
     e.preventDefault()
     let item
     try {
-      item = await giveHelp(Number(currentMother), kind, Number(sum), checkUrl.trim())
+      item = await giveHelp(Number(currentMother), kind, Number(sum), checkFile || undefined)
     } catch (err) {
       toast(errorText(err), true)
       return
@@ -53,7 +55,8 @@ export default function HelpPage() {
       toast('Помощь записана')
     }
     setSum('')
-    setCheckUrl('')
+    setCheckFile(null)
+    if (checkFileInput.current) checkFileInput.current.value = ''
     setRequestId('')
     reload()
   }
@@ -62,7 +65,6 @@ export default function HelpPage() {
       <div className="page-head">
         <div>
           <h1>Выдать помощь</h1>
-          <p className="muted">Запишите, что передали маме. Для продуктов чек обязателен.</p>
         </div>
       </div>
       <div className="card">
@@ -90,8 +92,14 @@ export default function HelpPage() {
               <input type="number" min="1" value={sum} onChange={(e) => setSum(e.target.value)} required />
             </Field>
             {isFood && (
-              <Field label="Чек (имя файла или ссылка)">
-                <input value={checkUrl} onChange={(e) => setCheckUrl(e.target.value)} />
+              <Field label="Загрузите чек (PDF, JPG, PNG, WebP; до 10 МБ)">
+                <input
+                  ref={checkFileInput}
+                  type="file"
+                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  required
+                  onChange={(e) => setCheckFile(e.target.files?.[0] || null)}
+                />
               </Field>
             )}
             <Field label="Закрыть заявку этой выдачей">
@@ -119,7 +127,7 @@ export default function HelpPage() {
                   <td><Link to={'/mothers/' + h.mother_id}><strong>{names[h.mother_id] || 'Мама № ' + h.mother_id}</strong></Link></td>
                   <td>{label(kindNames, h.kind)}</td>
                   <td>{sumText(h.kind, h.sum)}</td>
-                  <td>{h.check_url || '—'}</td>
+                  <td><CheckLink url={h.check_url} /></td>
                 </tr>
               ))}
               {history.length === 0 && <tr><td colSpan={6} className="muted">Помощь ещё не выдавали</td></tr>}

@@ -2,14 +2,18 @@ package command
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"backend/internal/event/domain"
 )
 
 type Mark struct {
-	EventID  int
-	MotherID int
-	Status   string
+	EventID          int
+	MotherID         int
+	CallStatus       string
+	AttendanceStatus string
+	CallNote         *string
 }
 
 type MarkHandler interface {
@@ -25,26 +29,58 @@ type markHandler struct {
 }
 
 func (h *markHandler) Handle(ctx context.Context, cmd Mark) error {
-	to := domain.ParticipationStatus(cmd.Status)
-	if !to.Valid() {
+	if cmd.CallStatus == "" && cmd.AttendanceStatus == "" {
+		return domain.ErrEmptyUpdate
+	}
+	if cmd.CallStatus != "" && cmd.AttendanceStatus != "" {
 		return domain.ErrInvalidStatus
+	}
+	callStatus := domain.CallStatus(cmd.CallStatus)
+	attendanceStatus := domain.AttendanceStatus(cmd.AttendanceStatus)
+	if cmd.CallStatus != "" && !callStatus.Valid() {
+		return domain.ErrInvalidStatus
+	}
+	if cmd.AttendanceStatus != "" && !attendanceStatus.Valid() {
+		return domain.ErrInvalidStatus
+	}
+	if cmd.CallNote != nil {
+		note := strings.TrimSpace(*cmd.CallNote)
+		if len([]rune(note)) > 500 {
+			return domain.ErrCallNoteTooLong
+		}
+		cmd.CallNote = &note
 	}
 
 	return h.uow.Do(ctx, func(ctx context.Context, repo domain.Repository) error {
-		_, err := repo.ByID(ctx, cmd.EventID)
+		event, err := repo.ByIDForUpdate(ctx, cmd.EventID)
 		if err != nil {
 			return err
 		}
 
-		current, err := repo.GetParticipation(ctx, cmd.EventID, cmd.MotherID)
+		current, err := repo.GetParticipant(ctx, cmd.EventID, cmd.MotherID)
 		if err != nil {
 			return err
 		}
 
-		if !domain.CanParticipationTransition(current, to) {
-			return domain.ErrInvalidTransition
+		if cmd.CallStatus != "" {
+			if !event.CanUpdateCall(time.Now()) {
+				return domain.ErrWrongEventStage
+			}
+			if callStatus == domain.CallComing && current.CallStatus != domain.CallComing && event.MaxPeople() > 0 {
+				count, err := repo.CountConfirmedParticipants(ctx, cmd.EventID)
+				if err != nil {
+					return err
+				}
+				if err := event.EnsureHasPlace(count); err != nil {
+					return err
+				}
+			}
+			return repo.SetCallStatus(ctx, cmd.EventID, cmd.MotherID, callStatus, cmd.CallNote)
 		}
 
-		return repo.SetParticipationStatus(ctx, cmd.EventID, cmd.MotherID, to)
+		if !event.CanMarkAttendance(time.Now()) {
+			return domain.ErrWrongEventStage
+		}
+		return repo.SetAttendanceStatus(ctx, cmd.EventID, cmd.MotherID, attendanceStatus)
 	})
 }

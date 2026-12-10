@@ -20,7 +20,7 @@ func New(s *report.Service) *Handler {
 		s: s,
 		mapper: httpx.NewErrorMapper(
 			httpx.WithNotFound(report.ErrorUnknown),
-			httpx.WithValidation(report.ErrorPeriod),
+			httpx.WithValidation(report.ErrorPeriod, report.ErrorAge),
 		),
 	}
 }
@@ -36,16 +36,19 @@ type totalResponse struct {
 }
 
 type reportResponse struct {
-	Name string `json:"name"`
-	Title string `json:"title"`
-	Headers []string `json:"headers"`
-	Rows [][]string  `json:"rows"`
-	Totals []totalResponse `json:"totals"`
+	Name    string          `json:"name"`
+	Title   string          `json:"title"`
+	Headers []string        `json:"headers"`
+	Rows    [][]string      `json:"rows"`
+	Totals  []totalResponse `json:"totals"`
 }
 
 func filterFrom(r *http.Request) report.Filter {
 	q := r.URL.Query()
-	return report.Filter{From: q.Get("from"), To: q.Get("to"), ProblemType: q.Get("problemType")}
+	return report.Filter{
+		From: q.Get("from"), To: q.Get("to"), ProblemType: q.Get("problemType"),
+		AgeFrom: q.Get("ageFrom"), AgeTo: q.Get("ageTo"),
+	}
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {

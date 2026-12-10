@@ -16,8 +16,8 @@ func NewRepo(db *sql.DB) *Repo {
 
 func (r *Repo) Save(c *child.Child) error {
 	res, err := r.db.Exec(
-		"INSERT INTO child (mother_id, first_name, birth_date, created_at) VALUES (?, ?, ?, ?)",
-		c.MotherId, c.FirstName, c.BirthDate, c.CreatedAt,
+		"INSERT INTO child (mother_id, first_name, last_name, patronymic, birth_date, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		c.MotherId, c.FirstName, c.LastName, c.Patronymic, c.BirthDate, c.CreatedAt,
 	)
 	if err != nil {
 		return err
@@ -32,7 +32,7 @@ func (r *Repo) Save(c *child.Child) error {
 
 func (r *Repo) SearchByMother(motherId int) ([]*child.Child, error) {
 	rows, err := r.db.Query(
-		"SELECT id, mother_id, first_name, birth_date, created_at FROM child WHERE mother_id = ? ORDER BY birth_date",
+		"SELECT id, mother_id, first_name, last_name, patronymic, birth_date, created_at FROM child WHERE mother_id = ? ORDER BY birth_date",
 		motherId,
 	)
 	if err != nil {
@@ -43,7 +43,7 @@ func (r *Repo) SearchByMother(motherId int) ([]*child.Child, error) {
 	result := []*child.Child{}
 	for rows.Next() {
 		c := &child.Child{}
-		err := rows.Scan(&c.Id, &c.MotherId, &c.FirstName, &c.BirthDate, &c.CreatedAt)
+		err := rows.Scan(&c.Id, &c.MotherId, &c.FirstName, &c.LastName, &c.Patronymic, &c.BirthDate, &c.CreatedAt)
 		if err != nil {
 			return nil, err
 		}

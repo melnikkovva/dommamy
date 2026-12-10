@@ -28,23 +28,6 @@ CREATE TABLE IF NOT EXISTS child (
     FOREIGN KEY (mother_id) REFERENCES mother(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS mother_secret_info (
-    mother_id INT PRIMARY KEY,
-    criminal_record VARCHAR(100) NOT NULL DEFAULT '',
-    nd_pnd VARCHAR(255) NOT NULL DEFAULT '',
-    drugs VARCHAR(255) NOT NULL DEFAULT '',
-    chronic_diseases VARCHAR(255) NOT NULL DEFAULT '',
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (mother_id) REFERENCES mother(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS watching_log (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    action VARCHAR(50) NOT NULL,
-    mother_id INT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS event_type (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE
@@ -59,6 +42,7 @@ CREATE TABLE IF NOT EXISTS event (
     type_id INT NOT NULL,
     title VARCHAR(255) NOT NULL,
     starts_at TIMESTAMP NOT NULL,
+    ends_at TIMESTAMP NOT NULL,
     place VARCHAR(255) NOT NULL DEFAULT '',
     max_people INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -68,7 +52,9 @@ CREATE TABLE IF NOT EXISTS event (
 CREATE TABLE IF NOT EXISTS participation (
     event_id INT NOT NULL,
     mother_id INT NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'registered',
+    call_status VARCHAR(20) NOT NULL DEFAULT 'not_called',
+    attendance_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    call_note VARCHAR(500) NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (event_id, mother_id),
     FOREIGN KEY (event_id) REFERENCES event(id),
@@ -113,6 +99,7 @@ CREATE TABLE IF NOT EXISTS help_request (
     mother_id INT NOT NULL,
     kind VARCHAR(50) NOT NULL,
     description TEXT NOT NULL,
+    situation TEXT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'new',
     staff_comment VARCHAR(500) NOT NULL DEFAULT '',
     source VARCHAR(20) NOT NULL DEFAULT 'staff',

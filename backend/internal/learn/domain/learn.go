@@ -47,39 +47,3 @@ type Learner struct {
 	FirstName string
 	LastName  string
 }
-
-type IPRPlan struct {
-	PlanID         string
-	Title          string
-	EmployeeID     string
-	MentorID       string
-	MentorName     string
-	StartDate      time.Time
-	EndDate        *time.Time
-	Status         string
-	Progress       float64
-	CompletedTasks int
-	TotalTasks     int
-	Goals          []string
-	Stages         []IPRStage
-}
-
-type IPRStage struct {
-	StageID     string
-	Title       string
-	Description string
-	StartDate   *time.Time
-	EndDate     *time.Time
-	Tasks       []IPRTask
-}
-
-type IPRTask struct {
-	TaskID          string
-	TaskType        string
-	Title           string
-	Description     string
-	Status          string
-	IsOverdue       bool
-	AbsoluteDueDate *time.Time
-	CompletionDate  *time.Time
-}

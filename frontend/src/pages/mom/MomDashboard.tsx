@@ -1,17 +1,19 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useLoad } from '../../hooks/useLoad'
 import LoadState from '../../components/LoadState'
 import { getMothers, getChildren, getProfile, getMotherStatus } from '../../api/mothers'
 import { getHelp } from '../../api/help'
 import { getMotherRequests } from '../../api/help'
-import { getEvents, getMotherEvents } from '../../api/events'
+import { getMotherEvents } from '../../api/events'
 import { getDocuments } from '../../api/documents'
 import { getCourses } from '../../api/mothers'
 import { kindNames, label, requestStatusNames, sumText } from '../../utils/labels'
 import { fmtDate, fmtDateTime, ageYears, yearsText } from '../../utils/format'
 import { useToast } from '../../components/Toast'
 import { createRequest } from '../../api/help'
+import CheckLink from '../../components/CheckLink'
 
 type Tab = 'home' | 'help' | 'events' | 'profile'
 
@@ -30,7 +32,6 @@ interface DashboardData {
   helpItems: any[]
   requests: any[]
   events: any[]
-  allEvents: any[]
   documents: any[]
   courses: any[]
 }
@@ -42,12 +43,13 @@ export default function MomDashboard() {
   const [showRequestModal, setShowRequestModal] = useState(false)
   const [requestKind, setRequestKind] = useState('food')
   const [requestDesc, setRequestDesc] = useState('')
+  const [requestSituation, setRequestSituation] = useState('')
   const [selectedRequest, setSelectedRequest] = useState<any>(null)
   const toast = useToast()
 
   const { data, error, reload } = useLoad(async (): Promise<DashboardData | null> => {
     if (!motherId) return null
-    const [mothers, children, profile, status, help, requests, events, allEvents, docs, courses] = await Promise.all([
+    const [mothers, children, profile, status, help, requests, events, docs, courses] = await Promise.all([
       getMothers(),
       getChildren(motherId),
       getProfile(motherId),
@@ -55,7 +57,6 @@ export default function MomDashboard() {
       getHelp(),
       getMotherRequests(motherId),
       getMotherEvents(motherId),
-      getEvents(),
       getDocuments(motherId),
       getCourses(motherId),
     ])
@@ -69,18 +70,19 @@ export default function MomDashboard() {
       helpItems: myHelp,
       requests,
       events,
-      allEvents,
       documents: docs,
       courses,
     }
   }, [motherId])
 
-  const handleCreateRequest = async () => {
-    if (!motherId || !requestDesc.trim()) return
+  const handleCreateRequest = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!motherId || !requestDesc.trim() || !requestSituation.trim()) return
     try {
-      await createRequest(motherId, requestKind, requestDesc.trim())
+      await createRequest(motherId, requestKind, requestDesc.trim(), requestSituation.trim())
       setShowRequestModal(false)
       setRequestDesc('')
+      setRequestSituation('')
       toast('Заявка отправлена')
       reload()
     } catch (e: any) {
@@ -100,7 +102,7 @@ export default function MomDashboard() {
 
   if (!data) return <LoadState error={error} />
 
-  const { mother, children, profile, status, helpItems, requests, events, allEvents, documents, courses } = data
+  const { mother, children, profile, status, helpItems, requests, events, documents, courses } = data
   const firstName = mother?.first_name || user?.first_name || ''
   const now = new Date()
   const days = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота']
@@ -110,14 +112,14 @@ export default function MomDashboard() {
   const activeRequests = requests.filter((r: any) => r.status === 'new' || r.status === 'in_work')
   const firstActive = activeRequests[0]
 
-  const upcomingEvents = allEvents
+  const upcomingEvents = events
     .filter((e: any) => new Date(e.starts_at) > now)
     .sort((a: any, b: any) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
     .slice(0, 1)
 
   const recentHelp = helpItems.slice(0, 1)
 
-  const childrenText = children.map((c: any) => c.first_name + ', ' + yearsText(ageYears(c.birth_date))).join(' и ')
+  const childrenText = children.map((c: any) => [c.first_name, c.last_name, c.patronymic].filter(Boolean).join(' ') + ', ' + yearsText(ageYears(c.birth_date))).join(' и ')
 
   const requestKinds = [
     { key: 'food', label: 'Продукты' },
@@ -239,6 +241,7 @@ export default function MomDashboard() {
                   <p style={{ fontSize: '17px', fontWeight: 600, margin: '8px 0 4px' }}>
                     {firstActive.description || label(kindNames, firstActive.kind)}
                   </p>
+                  {firstActive.situation && <p className="muted">Почему нужна помощь: {firstActive.situation}</p>}
                   <p className="muted">Запрос № {String(firstActive.id).padStart(4, '0')}  {fmtDate(firstActive.created_at)}</p>
                   <button className="btn btn-small" onClick={() => setSelectedRequest(firstActive)}>Посмотреть статус</button>
                 </div>
@@ -309,6 +312,7 @@ export default function MomDashboard() {
                     </p>
                     <span className="badge badge-ok">Выдано</span>
                     <p className="muted">Для{childrenText ? ' ' + childrenText : ' семьи'}</p>
+                    {h.check_url && <p><CheckLink url={h.check_url} /></p>}
                   </div>
                 ))}
                 {helpItems.length === 0 && <p className="muted">Помощь ещё не выдавали</p>}
@@ -323,6 +327,7 @@ export default function MomDashboard() {
                       <p style={{ fontSize: '16px', fontWeight: 600, margin: '4px 0' }}>
                         {r.description || label(kindNames, r.kind)}
                       </p>
+                      <p className="muted">Почему нужна помощь: {r.situation}</p>
                       <span className={'badge ' + (r.status === 'issued' ? 'badge-ok' : r.status === 'rejected' ? 'badge-error' : r.status === 'in_work' ? 'badge-wait' : 'badge-muted')}>
                         {label(requestStatusNames, r.status)}
                       </span>
@@ -352,43 +357,22 @@ export default function MomDashboard() {
               <div className="page-head">
                 <div>
                   <h1>Афиша</h1>
-                  <p className="muted">Мероприятия, встречи и мастер-классы.</p>
+                  <p className="muted">Мероприятия, на которые вы записаны.</p>
                 </div>
               </div>
 
-              {events.length > 0 && (
-                <div className="card">
-                  <h2>Мои мероприятия</h2>
-                  {events.map((ev: any) => (
-                    <div key={ev.id} className="event-item">
-                      <p className="event-name">{ev.title}</p>
-                      {ev.type_name && <p className="muted" style={{fontSize: 12}}>{ev.type_name}</p>}
-                      <p className="muted">{fmtDateTime(ev.starts_at)}</p>
-                      <p className="muted">{ev.place || 'Центр'}</p>
-                      <span className="badge badge-wait">Записана</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <div className="card">
-                <h2>Ближайшие мероприятия</h2>
-                {allEvents
-                  .filter((e: any) => new Date(e.starts_at) > now)
-                  .sort((a: any, b: any) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
-                  .map((ev: any) => (
-                    <div key={ev.id} className="event-item">
-                      <p className="event-name">{ev.title}</p>
-                      {ev.type_name && <p className="muted" style={{fontSize: 12}}>{ev.type_name}</p>}
-                      <p className="muted">{fmtDateTime(ev.starts_at)}</p>
-                      <p className="muted">{ev.place || 'Центр'}</p>
-                      <p className="muted">Свободно {ev.max_people > 0 ? ev.max_people : '—'} мест из {ev.max_people || '—'}</p>
-                    </div>
-                  ))
-                }
-                {allEvents.filter((e: any) => new Date(e.starts_at) > now).length === 0 && (
-                  <p className="muted">Ближайших мероприятий нет</p>
-                )}
+                <h2>Мои мероприятия</h2>
+                {events.map((ev: any) => (
+                  <div key={ev.id} className="event-item">
+                    <p className="event-name">{ev.title}</p>
+                    {ev.type_name && <p className="muted" style={{fontSize: 12}}>{ev.type_name}</p>}
+                    <p className="muted">{fmtDateTime(ev.starts_at)}</p>
+                    <p className="muted">{ev.place || 'Центр'}</p>
+                    <span className="badge badge-wait">Записана</span>
+                  </div>
+                ))}
+                {events.length === 0 && <p className="muted">Вы пока не записаны ни на одно мероприятие.</p>}
               </div>
             </div>
           )}
@@ -426,7 +410,7 @@ export default function MomDashboard() {
                   <h2>Дети</h2>
                   {children.map((c: any, i: number) => (
                     <div key={c.id} style={{ borderBottom: i < children.length - 1 ? '1px solid var(--border)' : 'none', padding: '10px 0' }}>
-                      <span style={{ fontWeight: 500 }}>{c.first_name}</span>
+                      <span style={{ fontWeight: 500 }}>{[c.first_name, c.last_name, c.patronymic].filter(Boolean).join(' ')}</span>
                       <span className="muted" style={{ marginLeft: 8 }}>{yearsText(ageYears(c.birth_date))}</span>
                     </div>
                   ))}
@@ -492,28 +476,47 @@ export default function MomDashboard() {
       {showRequestModal && (
         <div className="modal-backdrop" onClick={() => setShowRequestModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ marginBottom: 18 }}>Запросить помощь</h2>
-            <div className="form-row">
-              <label>Вид помощи</label>
-              <select value={requestKind} onChange={(e) => setRequestKind(e.target.value)}>
-                {requestKinds.map((k) => (
-                  <option key={k.key} value={k.key}>{k.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-row">
-              <label>Описание</label>
-              <textarea
-                placeholder="Опишите, какая помощь нужна вашей семье..."
-                value={requestDesc}
-                onChange={(e) => setRequestDesc(e.target.value)}
-                style={{ minHeight: 100, resize: 'vertical' }}
-              />
-            </div>
-            <div className="dialog-buttons">
-              <button className="btn" onClick={() => setShowRequestModal(false)}>Отмена</button>
-              <button className="btn btn-primary" onClick={handleCreateRequest}>Отправить заявку</button>
-            </div>
+            <form onSubmit={handleCreateRequest}>
+              <h2 style={{ marginBottom: 8 }}>Запросить помощь</h2>
+              <p className="muted" style={{ margin: '0 0 18px' }}>Расскажите, что вам нужно и что происходит. Это поможет нам лучше понять ситуацию и подобрать поддержку.</p>
+              <div className="form-row">
+                <label>Вид помощи *</label>
+                <select value={requestKind} onChange={(e) => setRequestKind(e.target.value)} required>
+                  {requestKinds.map((k) => (
+                    <option key={k.key} value={k.key}>{k.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-row">
+                <label>Что именно вам нужно? *</label>
+                <textarea
+                  placeholder="Например: продукты на неделю для семьи или зимняя обувь ребёнку..."
+                  value={requestDesc}
+                  onChange={(e) => setRequestDesc(e.target.value)}
+                  maxLength={2000}
+                  required
+                  rows={4}
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+              <div className="form-row">
+                <label>Почему вам нужна помощь? *</label>
+                <textarea
+                  placeholder="Опишите вашу ситуацию и почему сейчас трудно справиться самостоятельно..."
+                  value={requestSituation}
+                  onChange={(e) => setRequestSituation(e.target.value)}
+                  maxLength={2000}
+                  required
+                  rows={4}
+                  style={{ resize: 'vertical' }}
+                />
+              </div>
+              <p className="muted" style={{ fontSize: 12, marginTop: -8 }}>Поделитесь только той информацией, которой готовы поделиться.</p>
+              <div className="dialog-buttons">
+                <button type="button" className="btn" onClick={() => setShowRequestModal(false)}>Отмена</button>
+                <button type="submit" className="btn btn-primary">Отправить заявку</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -529,6 +532,10 @@ export default function MomDashboard() {
               </span></p>
               <p className="field-label">Описание</p>
               <p>{selectedRequest.description || label(kindNames, selectedRequest.kind)}</p>
+              {selectedRequest.situation && <>
+                <p className="field-label">Почему нужна помощь</p>
+                <p>{selectedRequest.situation}</p>
+              </>}
               <p className="field-label">Дата</p>
               <p>{fmtDate(selectedRequest.created_at)}</p>
               {selectedRequest.comment && (

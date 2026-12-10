@@ -24,7 +24,9 @@ func NewHandler(
 			httpx.WithValidation(
 				domain.ErrTitle, domain.ErrLimit, domain.ErrMotherNotFound,
 				domain.ErrAlreadyJoined, domain.ErrFull, domain.ErrNotRegistered,
-				domain.ErrInvalidStatus, domain.ErrInvalidTransition,
+				domain.ErrInvalidStatus,
+				domain.ErrInvalidEventTime, domain.ErrWrongEventStage,
+				domain.ErrCallNoteTooLong, domain.ErrEmptyUpdate,
 			),
 		),
 	}
@@ -54,6 +56,7 @@ type eventResponse struct {
 	TypeName  string `json:"type_name"`
 	Title     string `json:"title"`
 	StartsAt  string `json:"starts_at"`
+	EndsAt    string `json:"ends_at"`
 	Place     string `json:"place"`
 	MaxPeople int    `json:"max_people"`
 }
@@ -61,7 +64,7 @@ type eventResponse struct {
 func toResponse(v query.EventView) eventResponse {
 	return eventResponse{
 		ID: v.ID, TypeID: v.TypeID, TypeName: v.TypeName, Title: v.Title,
-		StartsAt: v.StartsAt.Format(httpx.APITime),
+		StartsAt: v.StartsAt.Format(httpx.APITime), EndsAt: v.EndsAt.Format(httpx.APITime),
 		Place: v.Place, MaxPeople: v.MaxPeople,
 	}
 }
@@ -80,14 +83,17 @@ type eventTypeResponse struct {
 }
 
 type participationResponse struct {
-	MotherID int                       `json:"mother_id"`
-	Status   domain.ParticipationStatus `json:"status"`
+	MotherID         int                     `json:"mother_id"`
+	CallStatus       domain.CallStatus       `json:"call_status"`
+	AttendanceStatus domain.AttendanceStatus `json:"attendance_status"`
+	CallNote         string                  `json:"call_note"`
 }
 
 type createBody struct {
 	TypeID    int    `json:"type_id"`
 	Title     string `json:"title"`
 	StartsAt  string `json:"starts_at"`
+	EndsAt    string `json:"ends_at"`
 	Place     string `json:"place"`
 	MaxPeople int    `json:"max_people"`
 }
@@ -97,7 +103,9 @@ type registerBody struct {
 }
 
 type markBody struct {
-	Status string `json:"status"`
+	CallStatus       string  `json:"call_status"`
+	AttendanceStatus string  `json:"attendance_status"`
+	CallNote         *string `json:"call_note"`
 }
 
 func (h *handler) types(w http.ResponseWriter, r *http.Request) {
@@ -131,10 +139,19 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, "specify the date and time")
 		return
 	}
+	endsAt, err := time.Parse(httpx.LocalDateTime, body.EndsAt)
+	if err != nil {
+		endsAt, err = time.Parse(httpx.APITime, body.EndsAt)
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusUnprocessableEntity, "specify when the event ends")
+		return
+	}
 	id, err := h.createCmd.Handle(r.Context(), command.CreateEvent{
 		TypeID:    body.TypeID,
 		Title:     body.Title,
 		StartsAt:  startsAt,
+		EndsAt:    endsAt,
 		Place:     body.Place,
 		MaxPeople: body.MaxPeople,
 	})
@@ -206,7 +223,10 @@ func (h *handler) participants(w http.ResponseWriter, r *http.Request) {
 	}
 	result := make([]participationResponse, 0, len(items))
 	for _, p := range items {
-		result = append(result, participationResponse{MotherID: p.MotherID, Status: p.Status})
+		result = append(result, participationResponse{
+			MotherID: p.MotherID, CallStatus: p.CallStatus,
+			AttendanceStatus: p.AttendanceStatus, CallNote: p.CallNote,
+		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, result)
 }
@@ -227,7 +247,10 @@ func (h *handler) mark(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "incorrect JSON")
 		return
 	}
-	if err := h.markCmd.Handle(r.Context(), command.Mark{EventID: eventID, MotherID: motherID, Status: body.Status}); err != nil {
+	if err := h.markCmd.Handle(r.Context(), command.Mark{
+		EventID: eventID, MotherID: motherID,
+		CallStatus: body.CallStatus, AttendanceStatus: body.AttendanceStatus, CallNote: body.CallNote,
+	}); err != nil {
 		h.mapper.Handle(w, "mark participant", err)
 		return
 	}

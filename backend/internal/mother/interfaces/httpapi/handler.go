@@ -31,15 +31,14 @@ type LearnerDTO struct {
 }
 
 type Handler struct {
-	createHandler   mothercommand.CreateHandler
-	uploadPhotoCmd  mothercommand.UploadPhotoHandler
-	softDeleteCmd   mothercommand.SoftDeleteHandler
-	getCourses      motherquery.GetCoursesHandler
-	getIPR          motherquery.GetIPRHandler
-	reads           motherquery.ReadModel
-	learnLinks      LearnLinkRepository
-	learnerReader   LearnerReader
-	mapper          *httpx.ErrorMapper
+	createHandler  mothercommand.CreateHandler
+	uploadPhotoCmd mothercommand.UploadPhotoHandler
+	softDeleteCmd  mothercommand.SoftDeleteHandler
+	getCourses     motherquery.GetCoursesHandler
+	reads          motherquery.ReadModel
+	learnLinks     LearnLinkRepository
+	learnerReader  LearnerReader
+	mapper         *httpx.ErrorMapper
 }
 
 func NewHandler(
@@ -47,7 +46,6 @@ func NewHandler(
 	uploadPhoto mothercommand.UploadPhotoHandler,
 	softDelete mothercommand.SoftDeleteHandler,
 	getCourses motherquery.GetCoursesHandler,
-	getIPR motherquery.GetIPRHandler,
 	reads motherquery.ReadModel,
 	learnLinks LearnLinkRepository,
 	learnerReader LearnerReader,
@@ -57,7 +55,6 @@ func NewHandler(
 		uploadPhotoCmd: uploadPhoto,
 		softDeleteCmd:  softDelete,
 		getCourses:     getCourses,
-		getIPR:         getIPR,
 		reads:          reads,
 		learnLinks:     learnLinks,
 		learnerReader:  learnerReader,
@@ -74,7 +71,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/mother/{id}", h.softDelete)
 	mux.HandleFunc("POST /api/mother/{id}/photo", h.uploadPhoto)
 	mux.HandleFunc("GET /api/mother/{id}/courses", h.courses)
-	mux.HandleFunc("GET /api/mother/{id}/ipr", h.ipr)
 	mux.HandleFunc("PUT /api/mother/{id}/learn-link", h.linkLearn)
 	mux.HandleFunc("DELETE /api/mother/{id}/learn-link", h.unlinkLearn)
 	mux.HandleFunc("GET /api/learners", h.listLearners)
@@ -208,89 +204,6 @@ func (h *Handler) courses(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }
 
-type iprTaskResponse struct {
-	TaskID          string  `json:"task_id"`
-	TaskType        string  `json:"task_type"`
-	Title           string  `json:"title"`
-	Description     string  `json:"description"`
-	Status          string  `json:"status"`
-	IsOverdue       bool    `json:"is_overdue"`
-	AbsoluteDueDate *string `json:"absolute_due_date,omitempty"`
-	CompletionDate  *string `json:"completion_date,omitempty"`
-}
-
-type iprStageResponse struct {
-	StageID     string          `json:"stage_id"`
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	StartDate   *string         `json:"start_date,omitempty"`
-	EndDate     *string         `json:"end_date,omitempty"`
-	Tasks       []iprTaskResponse `json:"tasks"`
-}
-
-type iprPlanResponse struct {
-	PlanID         string          `json:"plan_id"`
-	Title          string          `json:"title"`
-	EmployeeID     string          `json:"employee_id"`
-	MentorID       string          `json:"mentor_id"`
-	MentorName     string          `json:"mentor_name"`
-	StartDate      string          `json:"start_date"`
-	EndDate        *string         `json:"end_date,omitempty"`
-	Status         string          `json:"status"`
-	Progress       float64         `json:"progress"`
-	CompletedTasks int             `json:"completed_tasks"`
-	TotalTasks     int             `json:"total_tasks"`
-	Goals          []string        `json:"goals"`
-	Stages         []iprStageResponse `json:"stages"`
-}
-
-func toIPRPlanResponse(p motherquery.IPRPlanDTO) iprPlanResponse {
-	stages := make([]iprStageResponse, 0, len(p.Stages))
-	for _, s := range p.Stages {
-		tasks := make([]iprTaskResponse, 0, len(s.Tasks))
-		for _, t := range s.Tasks {
-			tasks = append(tasks, iprTaskResponse{
-				TaskID: t.TaskID, TaskType: t.TaskType, Title: t.Title,
-				Description: t.Description, Status: t.Status, IsOverdue: t.IsOverdue,
-				AbsoluteDueDate: t.AbsoluteDueDate, CompletionDate: t.CompletionDate,
-			})
-		}
-		stages = append(stages, iprStageResponse{
-			StageID: s.StageID, Title: s.Title, Description: s.Description,
-			StartDate: s.StartDate, EndDate: s.EndDate, Tasks: tasks,
-		})
-	}
-	return iprPlanResponse{
-		PlanID: p.PlanID, Title: p.Title, EmployeeID: p.EmployeeID,
-		MentorID: p.MentorID, MentorName: p.MentorName,
-		StartDate: p.StartDate, EndDate: p.EndDate,
-		Status: p.Status, Progress: p.Progress,
-		CompletedTasks: p.CompletedTasks, TotalTasks: p.TotalTasks,
-		Goals: p.Goals, Stages: stages,
-	}
-}
-
-func (h *Handler) ipr(w http.ResponseWriter, r *http.Request) {
-	motherID, err := httpx.PathID(r, "id")
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "incorrect id")
-		return
-	}
-	if !auth.RequireOwnershipOrAdmin(w, r, motherID) {
-		return
-	}
-	plans, err := h.getIPR.Handle(r.Context(), motherquery.GetIPR{MotherID: motherID})
-	if err != nil {
-		h.mapper.Handle(w, "get ipr", err)
-		return
-	}
-	resp := make([]iprPlanResponse, 0, len(plans))
-	for _, p := range plans {
-		resp = append(resp, toIPRPlanResponse(p))
-	}
-	httpx.WriteJSON(w, http.StatusOK, resp)
-}
-
 type createResponse struct {
 	ID        int    `json:"id"`
 	FirstName string `json:"first_name"`
@@ -369,7 +282,7 @@ func (h *Handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 		h.mapper.Handle(w, "upload photo", err)
 		return
 	}
- httpx.WriteJSON(w, http.StatusOK, map[string]string{"photo_url": photoURL})
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"photo_url": photoURL})
 }
 
 type linkLearnRequest struct {

@@ -23,8 +23,8 @@ func NewService(repo Repository, mothers MotherDirectory) *Service {
 	return &Service{repo: repo, mothers: mothers}
 }
 
-func (s *Service) Add(ctx context.Context, motherId int, firstName string, birthDate time.Time) (*Child, error) {
-	c, err := AddNew(motherId, firstName, birthDate, time.Now())
+func (s *Service) Add(ctx context.Context, motherId int, firstName string, lastName string, patronymic string, birthDate time.Time) (*Child, error) {
+	c, err := AddNew(motherId, firstName, lastName, patronymic, birthDate, time.Now())
 	if err != nil {
 		return nil, err
 	}

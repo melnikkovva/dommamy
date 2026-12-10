@@ -1,19 +1,21 @@
 import { get } from './client'
 import type { Report } from '../types'
 
-function query(from: string, to: string, problemType: string) {
+function query(from: string, to: string, problemType: string, ageFrom = '', ageTo = '') {
   let q = '?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)
   if (problemType) q += '&problemType=' + encodeURIComponent(problemType)
+  if (ageFrom) q += '&ageFrom=' + encodeURIComponent(ageFrom)
+  if (ageTo) q += '&ageTo=' + encodeURIComponent(ageTo)
   return q
 }
-export const getReport = (name: string, from: string, to: string, problemType: string) =>
-  get<Report>('/api/reports/' + name + query(from, to, problemType))
-export const reportCsvUrl = (name: string, from: string, to: string, problemType: string) =>
-  '/api/reports/' + name + '/csv' + query(from, to, problemType)
+export const getReport = (name: string, from: string, to: string, problemType: string, ageFrom = '', ageTo = '') =>
+  get<Report>('/api/reports/' + name + query(from, to, problemType, ageFrom, ageTo))
+export const reportCsvUrl = (name: string, from: string, to: string, problemType: string, ageFrom = '', ageTo = '') =>
+  '/api/reports/' + name + '/csv' + query(from, to, problemType, ageFrom, ageTo)
 
-export async function downloadReportCsv(name: string, from: string, to: string, problemType: string) {
+export async function downloadReportCsv(name: string, from: string, to: string, problemType: string, ageFrom = '', ageTo = '') {
   const token = localStorage.getItem('auth_token')
-  const response = await fetch(reportCsvUrl(name, from, to, problemType), {
+  const response = await fetch(reportCsvUrl(name, from, to, problemType, ageFrom, ageTo), {
     headers: token ? { Authorization: 'Bearer ' + token } : undefined,
   })
 

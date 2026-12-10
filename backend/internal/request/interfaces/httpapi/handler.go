@@ -23,6 +23,7 @@ func NewHandler(
 			httpx.WithNotFound(domain.ErrNotFound),
 			httpx.WithValidation(
 				domain.ErrMotherNotSpecified, domain.ErrMotherNotFound, domain.ErrInvalidKind,
+				domain.ErrDescriptionRequired, domain.ErrSituationRequired,
 				domain.ErrInvalidSource, domain.ErrInvalidStatus, domain.ErrTransition,
 				domain.ErrCommentRequired, domain.ErrUseFulfill, domain.ErrHelpNotFound,
 				domain.ErrHelpMismatch,
@@ -52,6 +53,7 @@ type response struct {
 	MotherID    int    `json:"mother_id"`
 	Kind        string `json:"kind"`
 	Description string `json:"description"`
+	Situation   string `json:"situation"`
 	Status      string `json:"status"`
 	Comment     string `json:"comment"`
 	Source      string `json:"source"`
@@ -62,7 +64,7 @@ type response struct {
 
 func toResponse(v query.RequestView) response {
 	return response{
-		ID: v.ID, MotherID: v.MotherID, Kind: v.Kind, Description: v.Description,
+		ID: v.ID, MotherID: v.MotherID, Kind: v.Kind, Description: v.Description, Situation: v.Situation,
 		Status: v.Status, Comment: v.Comment, Source: v.Source, HelpID: v.HelpID,
 		CreatedAt: v.CreatedAt.Format(time.RFC3339), UpdatedAt: v.UpdatedAt.Format(time.RFC3339),
 	}
@@ -80,6 +82,7 @@ type createBody struct {
 	MotherID    int    `json:"mother_id"`
 	Kind        string `json:"kind"`
 	Description string `json:"description"`
+	Situation   string `json:"situation"`
 }
 
 type statusBody struct {
@@ -105,6 +108,7 @@ func (h *handler) createRequest(w http.ResponseWriter, r *http.Request) {
 		MotherID:    body.MotherID,
 		Kind:        body.Kind,
 		Description: body.Description,
+		Situation:   body.Situation,
 		Source:      string(domain.SourceStaff),
 	})
 	if err != nil {

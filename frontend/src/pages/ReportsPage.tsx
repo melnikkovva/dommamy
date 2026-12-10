@@ -8,6 +8,8 @@ import { useToast } from '../components/Toast'
 
 const reports: [string, string][] = [
   ['aid', 'Оказанная помощь'],
+  ['donors', 'Дарители'],
+  ['children', 'Дети'],
   ['events', 'Участие в мероприятиях'],
   ['mothers', 'Подопечные']
 ]
@@ -29,13 +31,15 @@ export default function ReportsPage() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [problemType, setProblemType] = useState('')
+  const [ageFrom, setAgeFrom] = useState('')
+  const [ageTo, setAgeTo] = useState('')
   const [downloading, setDownloading] = useState(false)
-  const { data, error } = useLoad(() => getReport(name, from, to, problemType), [name, from, to, problemType])
+  const { data, error } = useLoad(() => getReport(name, from, to, problemType, ageFrom, ageTo), [name, from, to, problemType, ageFrom, ageTo])
 
   async function download() {
     setDownloading(true)
     try {
-      await downloadReportCsv(name, from, to, problemType)
+      await downloadReportCsv(name, from, to, problemType, ageFrom, ageTo)
     } catch (err) {
       toast(errorText(err), true)
     } finally {
@@ -56,20 +60,29 @@ export default function ReportsPage() {
           <button key={key} className={key === name ? 'btn selected' : 'btn'} onClick={() => setName(key)}>{text}</button>
         ))}
       </div>
-      <div className="period">
-        <Field label="С даты"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label="По дату"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-        {name === 'mothers' && (
-          <Field label="Тип проблемы">
-            <select value={problemType} onChange={(e) => setProblemType(e.target.value)}>
-              {problemTypes.map(([key, text]) => (
-                <option key={key} value={key}>{text}</option>
-              ))}
-            </select>
-          </Field>
-        )}
-        <button className="btn" onClick={() => { setFrom(''); setTo(''); setProblemType('') }}>Весь период</button>
-      </div>
+      {name !== 'children' && (
+        <div className="period">
+          <Field label="С даты"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="По дату"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          {name === 'mothers' && (
+            <Field label="Тип проблемы">
+              <select value={problemType} onChange={(e) => setProblemType(e.target.value)}>
+                {problemTypes.map(([key, text]) => (
+                  <option key={key} value={key}>{text}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <button className="btn" onClick={() => { setFrom(''); setTo(''); setProblemType('') }}>Весь период</button>
+        </div>
+      )}
+      {name === 'children' && (
+        <div className="period">
+          <Field label="Возраст от, лет"><input type="number" min="0" max="120" step="1" value={ageFrom} onChange={(e) => setAgeFrom(e.target.value)} /></Field>
+          <Field label="Возраст до, лет"><input type="number" min="0" max="120" step="1" value={ageTo} onChange={(e) => setAgeTo(e.target.value)} /></Field>
+          <button className="btn" onClick={() => { setAgeFrom(''); setAgeTo('') }}>Любой возраст</button>
+        </div>
+      )}
       {error && <div className="card error">Ошибка: {error}</div>}
       {!data && !error && <LoadState error="" />}
       {data && !error && data.name === name && (

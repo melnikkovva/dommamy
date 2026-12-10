@@ -12,18 +12,31 @@ import { useToast } from '../components/Toast'
 import { fmtDateTime } from '../utils/format'
 import type { EventType } from '../types'
 
+function addTwoHours(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  date.setHours(date.getHours() + 2)
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 function NewEventModal({ types, onClose }: { types: EventType[]; onClose: () => void }) {
   const navigate = useNavigate()
   const toast = useToast()
   const [typeId, setTypeId] = useState(types.length > 0 ? String(types[0].id) : '')
   const [title, setTitle] = useState('')
   const [startsAt, setStartsAt] = useState('')
+  const [endsAt, setEndsAt] = useState('')
   const [place, setPlace] = useState('')
   const [maxPeople, setMaxPeople] = useState('0')
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (new Date(endsAt) <= new Date(startsAt)) {
+      toast('Окончание должно быть позже начала', true)
+      return
+    }
     try {
-      const event = await createEvent(Number(typeId), title, startsAt, place, Number(maxPeople))
+      const event = await createEvent(Number(typeId), title, startsAt, endsAt, place, Number(maxPeople))
       toast('Мероприятие создано')
       navigate('/events/' + event.id)
     } catch (err) {
@@ -41,7 +54,12 @@ function NewEventModal({ types, onClose }: { types: EventType[]; onClose: () => 
           </select>
         </Field>
         <Field label="Название *"><input value={title} onChange={(e) => setTitle(e.target.value)} required /></Field>
-        <Field label="Дата и время *"><input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} required /></Field>
+        <Field label="Начало *"><input type="datetime-local" value={startsAt} onChange={(e) => {
+          const value = e.target.value
+          setStartsAt(value)
+          if (!endsAt || new Date(endsAt) <= new Date(value)) setEndsAt(addTwoHours(value))
+        }} required /></Field>
+        <Field label="Окончание *"><input type="datetime-local" value={endsAt} min={startsAt} onChange={(e) => setEndsAt(e.target.value)} required /></Field>
         <Field label="Место"><input value={place} onChange={(e) => setPlace(e.target.value)} /></Field>
         <Field label="Сколько мест (0 = без лимита)"><input type="number" min="0" value={maxPeople} onChange={(e) => setMaxPeople(e.target.value)} /></Field>
         <div className="dialog-buttons">
@@ -63,7 +81,7 @@ export default function EventsPage() {
   }, [])
   if (!data) return <LoadState error={error} />
   const now = new Date()
-  const upcomingCount = data.events.filter((e) => new Date(e.starts_at) >= now).length
+  const upcomingCount = data.events.filter((e) => new Date(e.ends_at) >= now).length
   return (
     <div>
       <div className="page-head">
@@ -81,14 +99,15 @@ export default function EventsPage() {
             <thead><tr><th>Мероприятие / тип</th><th>Дата и время</th><th>Место</th><th>Мест</th><th>Статус</th></tr></thead>
             <tbody>
               {data.events.map((e) => {
-                const isPast = new Date(e.starts_at) < now
+                const isPast = new Date(e.ends_at) < now
+                const isOngoing = new Date(e.starts_at) <= now && !isPast
                 return (
                   <tr key={e.id} className="clickable" onClick={() => navigate('/events/' + e.id)}>
                     <td><strong>{e.title}</strong><br /><span className="muted">{e.type_name || '—'}</span></td>
-                    <td>{fmtDateTime(e.starts_at)}</td>
+                    <td>{fmtDateTime(e.starts_at)}–{new Date(e.ends_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</td>
                     <td>{e.place || '—'}</td>
                     <td>{e.max_people || 'без лимита'}</td>
-                    <td><Badge text={isPast ? 'Состоялось' : 'Запись открыта'} kind={isPast ? 'muted' : 'ok'} /></td>
+                    <td><Badge text={isPast ? 'Состоялось' : isOngoing ? 'Идёт' : 'Предстоит'} kind={isPast ? 'muted' : 'ok'} /></td>
                   </tr>
                 )
               })}

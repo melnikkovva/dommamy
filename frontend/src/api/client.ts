@@ -51,6 +51,38 @@ export function upload<T>(url: string, file: File) {
   form.append('file', file)
   return send<T>('POST', url, form)
 }
+export async function downloadFile(url: string) {
+  const token = localStorage.getItem('auth_token')
+  const res = await fetch(url, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+  if (!res.ok) {
+    const text = await res.text()
+    let data: any = null
+    if (text) {
+      try {
+        data = JSON.parse(text)
+      } catch {
+        data = null
+      }
+    }
+    if (res.status === 401 && url !== '/api/auth/login') {
+      localStorage.removeItem('auth_token')
+      localStorage.removeItem('auth_user')
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.replace('/login')
+      }
+    }
+    throw new ApiError((data && data.error) || 'Ошибка сервера (код ' + res.status + ')', res.status)
+  }
+  const blobUrl = URL.createObjectURL(await res.blob())
+  const filename = new URL(url, window.location.origin).pathname.split('/').pop() || 'check'
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+}
 export function remove<T>(url: string) {
   return send<T>('DELETE', url)
 }

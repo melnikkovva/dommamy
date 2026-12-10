@@ -19,7 +19,8 @@ func New(s *donor.Service) *Handler {
 			httpx.WithNotFound(donor.ErrorNotFound),
 			httpx.WithValidation(
 				donor.ErrorName, donor.ErrorKind,
-				donor.ErrorEmail, donor.ErrorAmount,
+				donor.ErrorEmail, donor.ErrorAmount, donor.ErrorDonationType,
+				donor.ErrorItemDescription, donor.ErrorQuantity,
 				donor.ErrorDate,
 			),
 		),
@@ -35,39 +36,43 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 type donorBody struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Phone string `json:"phone"`
-	Email string `json:"email"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Phone   string `json:"phone"`
+	Email   string `json:"email"`
 	Comment string `json:"comment"`
 }
 
 type donorResponse struct {
-	Id int `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Phone string `json:"phone"`
-	Email string `json:"email"`
-	Comment string `json:"comment"`
+	Id        int    `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Phone     string `json:"phone"`
+	Email     string `json:"email"`
+	Comment   string `json:"comment"`
 	CreatedAt string `json:"created_at"`
 }
 
 type summaryResponse struct {
 	donorResponse
-	Total int `json:"total"`
-	Count int `json:"count"`
+	Total         int `json:"total"`
+	Count         int `json:"count"`
+	GoodsQuantity int `json:"goods_quantity"`
 }
 
 type donationResponse struct {
-	Id int `json:"id"`
-	DonorId int `json:"donor_id"`
-	Amount int `json:"amount"`
-	Date string `json:"date"`
-	Comment string `json:"comment"`
+	Id              int    `json:"id"`
+	DonorId         int    `json:"donor_id"`
+	Type            string `json:"type"`
+	Amount          int    `json:"amount"`
+	ItemDescription string `json:"item_description"`
+	Quantity        int    `json:"quantity"`
+	Date            string `json:"date"`
+	Comment         string `json:"comment"`
 }
 
 type donorGetResponse struct {
-	Donor donorResponse `json:"donor"`
+	Donor     donorResponse      `json:"donor"`
 	Donations []donationResponse `json:"donations"`
 }
 
@@ -79,7 +84,7 @@ func toDonor(d *donor.Donor) donorResponse {
 }
 
 func toDonation(n *donor.Donation) donationResponse {
-	return donationResponse{Id: n.Id, DonorId: n.DonorId, Amount: n.Amount, Date: n.Date, Comment: n.Comment}
+	return donationResponse{Id: n.Id, DonorId: n.DonorId, Type: n.Type, Amount: n.Amount, ItemDescription: n.ItemDescription, Quantity: n.Quantity, Date: n.Date, Comment: n.Comment}
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +113,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	result := []summaryResponse{}
 	for _, s := range items {
-		result = append(result, summaryResponse{donorResponse: toDonor(&s.Donor), Total: s.Total, Count: s.Count})
+		result = append(result, summaryResponse{
+			donorResponse: toDonor(&s.Donor), Total: s.Total, Count: s.Count, GoodsQuantity: s.GoodsQuantity,
+		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, result)
 }
@@ -161,9 +168,12 @@ func (h *Handler) addDonation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, err := httpx.ReadJSON[struct {
-		Amount  int    `json:"amount"`
-		Date    string `json:"date"`
-		Comment string `json:"comment"`
+		Type            string `json:"type"`
+		Amount          int    `json:"amount"`
+		ItemDescription string `json:"item_description"`
+		Quantity        int    `json:"quantity"`
+		Date            string `json:"date"`
+		Comment         string `json:"comment"`
 	}](w, r)
 	if err != nil {
 		if httpx.IsMaxBytesExceeded(err) {
@@ -173,7 +183,7 @@ func (h *Handler) addDonation(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "incorrect JSON")
 		return
 	}
-	n, err := h.s.AddDonation(id, req.Amount, req.Date, req.Comment)
+	n, err := h.s.AddDonation(id, req.Type, req.Amount, req.ItemDescription, req.Quantity, req.Date, req.Comment)
 	if err != nil {
 		h.mapper.Handle(w, "add donation", err)
 		return

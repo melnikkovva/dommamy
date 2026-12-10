@@ -39,17 +39,6 @@ func (h *syncHandler) SyncAll(ctx context.Context) error {
 	}
 	log.Printf("синхронизировано результатов обучения: %d", len(results))
 
-	iprPlans, err := h.api.FetchAllIPR(ctx)
-	if err != nil {
-		log.Printf("FetchAllIPR ошибка: %v", err)
-	} else {
-		if err := h.repo.SaveIPRPlans(ctx, iprPlans); err != nil {
-			log.Printf("SaveIPRPlans ошибка: %v", err)
-		} else {
-			log.Printf("Синхронизировано ИПР: %d", len(iprPlans))
-		}
-	}
-
 	log.Println("Синхронизация успешно завершена")
 	return nil
 }

@@ -10,6 +10,7 @@ type RequestView struct {
 	MotherID    int
 	Kind        string
 	Description string
+	Situation   string
 	Status      string
 	Comment     string
 	Source      string
@@ -19,7 +20,7 @@ type RequestView struct {
 }
 
 type ReadModel interface {
-	Get(ctx context.Context, id int) (RequestView, error) 
+	Get(ctx context.Context, id int) (RequestView, error)
 	List(ctx context.Context, status string) ([]RequestView, error)
 	ByMother(ctx context.Context, motherID int) ([]RequestView, error)
 }

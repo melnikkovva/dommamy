@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"time"
 
 	"backend/internal/event/domain"
 )
@@ -34,17 +35,12 @@ func (h *registerHandler) Handle(ctx context.Context, cmd Register) error {
 	}
 
 	return h.uow.Do(ctx, func(ctx context.Context, repo domain.Repository) error {
-		e, err := repo.ByIDForUpdate(ctx, cmd.EventID)
+		event, err := repo.ByIDForUpdate(ctx, cmd.EventID)
 		if err != nil {
 			return err
 		}
-
-		count, err := repo.CountParticipants(ctx, cmd.EventID)
-		if err != nil {
-			return err
-		}
-		if err := e.EnsureHasPlace(count); err != nil {
-			return err
+		if !event.CanUpdateCall(time.Now()) {
+			return domain.ErrWrongEventStage
 		}
 
 		return repo.AddParticipant(ctx, cmd.EventID, cmd.MotherID)

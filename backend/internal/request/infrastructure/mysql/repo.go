@@ -8,7 +8,7 @@ import (
 	"backend/internal/request/domain"
 )
 
-const columns = "id, mother_id, kind, description, status, staff_comment, source, help_id, created_at, updated_at"
+const columns = "id, mother_id, kind, description, situation, status, staff_comment, source, help_id, created_at, updated_at"
 
 type DBTX interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -23,9 +23,9 @@ type repository struct{ q DBTX }
 func (r *repository) Add(ctx context.Context, req domain.Request) (int, error) {
 	s := req.Snapshot()
 	res, err := r.q.ExecContext(ctx,
-		`INSERT INTO help_request (mother_id, kind, description, status, staff_comment, source, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		s.MotherID, s.Kind, s.Description, s.Status, s.Comment, s.Source, s.CreatedAt, s.UpdatedAt,
+		`INSERT INTO help_request (mother_id, kind, description, situation, status, staff_comment, source, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.MotherID, s.Kind, s.Description, s.Situation, s.Status, s.Comment, s.Source, s.CreatedAt, s.UpdatedAt,
 	)
 	if err != nil {
 		return 0, err
@@ -51,7 +51,7 @@ func (r *repository) byID(ctx context.Context, id int, lock string) (domain.Requ
 		helpID sql.NullInt64
 	)
 	err := r.q.QueryRowContext(ctx, "SELECT "+columns+" FROM help_request WHERE id = ?"+lock, id).
-		Scan(&s.ID, &s.MotherID, &s.Kind, &s.Description, &s.Status,
+		Scan(&s.ID, &s.MotherID, &s.Kind, &s.Description, &s.Situation, &s.Status,
 			&s.Comment, &s.Source, &helpID, &s.CreatedAt, &s.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Request{}, domain.ErrNotFound

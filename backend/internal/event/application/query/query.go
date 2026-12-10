@@ -13,13 +13,16 @@ type EventView struct {
 	TypeName  string    `json:"type_name"`
 	Title     string    `json:"title"`
 	StartsAt  time.Time `json:"starts_at"`
+	EndsAt    time.Time `json:"ends_at"`
 	Place     string    `json:"place"`
 	MaxPeople int       `json:"max_people"`
 }
 
 type ParticipationView struct {
-	MotherID int                         `json:"mother_id"`
-	Status   domain.ParticipationStatus  `json:"status"`
+	MotherID         int                     `json:"mother_id"`
+	CallStatus       domain.CallStatus       `json:"call_status"`
+	AttendanceStatus domain.AttendanceStatus `json:"attendance_status"`
+	CallNote         string                  `json:"call_note"`
 }
 
 type EventTypeView struct {

@@ -24,7 +24,12 @@ export const requestStatusNames: Record<string, string> = {
   rejected: 'Отклонена'
 }
 export const participantStatusNames: Record<string, string> = {
-  registered: 'Записана',
+  not_called: 'Не звонили',
+  coming: 'Придёт',
+  not_coming: 'Не придёт',
+  no_answer: 'Нет ответа',
+  not_recorded: 'Нет данных',
+  pending: 'Не отмечено',
   came: 'Пришла',
   absent: 'Не пришла'
 }

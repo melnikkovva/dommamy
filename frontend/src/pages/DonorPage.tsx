@@ -18,7 +18,10 @@ export default function DonorPage() {
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [donationType, setDonationType] = useState<'money' | 'goods'>('money')
   const [amount, setAmount] = useState('')
+  const [itemDescription, setItemDescription] = useState('')
+  const [quantity, setQuantity] = useState('')
   const [date, setDate] = useState('')
   const [comment, setComment] = useState('')
   const { data, error, reload } = useLoad(() => getDonor(id), [id])
@@ -38,10 +41,12 @@ export default function DonorPage() {
   async function submitDonation(e: FormEvent) {
     e.preventDefault()
     try {
-      await addDonation(id, Number(amount), date, comment)
+      await addDonation(id, donationType, donationType === 'money' ? Number(amount) : 0, itemDescription, donationType === 'goods' ? Number(quantity) : 0, date, comment)
       toast('Пожертвование записано')
       setAdding(false)
       setAmount('')
+      setItemDescription('')
+      setQuantity('')
       setDate('')
       setComment('')
       reload()
@@ -65,12 +70,12 @@ export default function DonorPage() {
         <div className="card">
           <h2>Пожертвования: {data.donations.length}</h2>
           <table>
-            <thead><tr><th>Дата</th><th>Сумма</th><th>Комментарий</th></tr></thead>
+            <thead><tr><th>Дата</th><th>Пожертвование</th><th>Комментарий</th></tr></thead>
             <tbody>
               {data.donations.map((n) => (
                 <tr key={n.id}>
                   <td>{fmtDate(n.date)}</td>
-                  <td>{money(n.amount)}</td>
+                  <td>{n.type === 'goods' ? `${n.item_description} — ${n.quantity} шт.` : money(n.amount)}</td>
                   <td>{n.comment || '—'}</td>
                 </tr>
               ))}
@@ -80,7 +85,7 @@ export default function DonorPage() {
         </div>
         <div className="card">
           <h2>Контакты</h2>
-          <div className="field-label">Всего пожертвовал</div><div>{money(total)}</div>
+          <div className="field-label">Пожертвовано деньгами</div><div>{money(total)}</div>
           <div className="field-label">Телефон</div><div>{donor.phone || '—'}</div>
           <div className="field-label">Email</div><div>{donor.email || '—'}</div>
           <div className="field-label">Комментарий</div><div>{donor.comment || '—'}</div>
@@ -97,7 +102,20 @@ export default function DonorPage() {
       {adding && (
         <Modal title="Новое пожертвование" onClose={() => setAdding(false)}>
           <form onSubmit={submitDonation}>
-            <Field label="Сумма, ₽ *"><input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+            <Field label="Тип пожертвования *">
+              <select value={donationType} onChange={(e) => setDonationType(e.target.value as 'money' | 'goods')}>
+                <option value="money">Деньги</option>
+                <option value="goods">Вещи</option>
+              </select>
+            </Field>
+            {donationType === 'money' ? (
+              <Field label="Сумма, ₽ *"><input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
+            ) : (
+              <>
+                <Field label="Какие вещи *"><input value={itemDescription} onChange={(e) => setItemDescription(e.target.value)} required /></Field>
+                <Field label="Количество, шт. *"><input type="number" min="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required /></Field>
+              </>
+            )}
             <Field label="Дата (пусто = сегодня)"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Комментарий"><input value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
             <div className="dialog-buttons">

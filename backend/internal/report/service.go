@@ -8,6 +8,8 @@ import (
 type Repository interface {
 	AidRows(from, to string) ([]AidRow, error)
 	AidTotals(from, to string) ([]KindTotal, error)
+	DonorRows(from, to string) ([]DonorRow, error)
+	ChildrenRows(ageFrom, ageTo string) ([]ChildrenRow, error)
 	EventRows(from, to string) ([]EventRow, error)
 	MotherRows(from, to, problemType string) ([]MotherRow, error)
 	ProblemTypeTotals(from, to, problemType string) ([]ProblemTypeTotal, error)
@@ -22,13 +24,23 @@ func NewService(repo Repository) *Service {
 }
 
 func (s *Service) Build(name string, f Filter) (*Report, error) {
-	if err := f.Validate(); err != nil {
-		return nil, err
+	if name == "children" {
+		if err := f.ValidateAge(); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := f.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	from, to := f.Bounds()
 	switch name {
 	case "aid":
 		return s.aid(from, to)
+	case "donors":
+		return s.donors(from, to)
+	case "children":
+		return s.children(f.AgeFrom, f.AgeTo)
 	case "events":
 		return s.events(from, to)
 	case "mothers":
@@ -61,11 +73,11 @@ func (s *Service) aid(from, to string) (*Report, error) {
 		return nil, err
 	}
 	rep := &Report{
-		Name: "aid",
-		Title: "Оказанная помощь",
+		Name:    "aid",
+		Title:   "Оказанная помощь",
 		Headers: []string{"Дата", "Мама", "Вид помощи", "Объём", "Единица", "Чек"},
-		Rows: [][]string{},
-		Totals: []Total{},
+		Rows:    [][]string{},
+		Totals:  []Total{},
 	}
 	mothers := map[int]bool{}
 	for _, r := range rows {
@@ -81,17 +93,69 @@ func (s *Service) aid(from, to string) (*Report, error) {
 	return rep, nil
 }
 
+func (s *Service) donors(from, to string) (*Report, error) {
+	rows, err := s.repo.DonorRows(from, to)
+	if err != nil {
+		return nil, err
+	}
+	rep := &Report{
+		Name:    "donors",
+		Title:   "Пожертвования дарителей",
+		Headers: []string{"Даритель", "Деньгами, ₽", "Вещами, шт.", "Телефон", "Почта"},
+		Rows:    [][]string{},
+		Totals:  []Total{},
+	}
+	totalMoney, totalGoods := 0, 0
+	for _, r := range rows {
+		phone, email := r.Phone, r.Email
+		if phone == "" {
+			phone = "—"
+		}
+		if email == "" {
+			email = "—"
+		}
+		rep.Rows = append(rep.Rows, []string{r.Name, strconv.Itoa(r.Money), strconv.Itoa(r.GoodsQuantity), phone, email})
+		totalMoney += r.Money
+		totalGoods += r.GoodsQuantity
+	}
+	rep.Totals = append(rep.Totals,
+		Total{"Дарителей", strconv.Itoa(len(rows))},
+		Total{"Всего деньгами", fmt.Sprintf("%d ₽", totalMoney)},
+		Total{"Всего вещей", fmt.Sprintf("%d шт.", totalGoods)})
+	return rep, nil
+}
+
+func (s *Service) children(ageFrom, ageTo string) (*Report, error) {
+	rows, err := s.repo.ChildrenRows(ageFrom, ageTo)
+	if err != nil {
+		return nil, err
+	}
+	rep := &Report{
+		Name:    "children",
+		Title:   "Дети",
+		Headers: []string{"№ п/п", "Ф.И.О родителя (законного представителя)", "Ф.И.О ребенка", "Возраст ребенка"},
+		Rows:    [][]string{},
+		Totals:  []Total{{"Всего детей", strconv.Itoa(len(rows))}},
+	}
+	for i, row := range rows {
+		rep.Rows = append(rep.Rows, []string{
+			strconv.Itoa(i + 1), row.Parent, row.Child, strconv.Itoa(row.Age),
+		})
+	}
+	return rep, nil
+}
+
 func (s *Service) events(from, to string) (*Report, error) {
 	rows, err := s.repo.EventRows(from, to)
 	if err != nil {
 		return nil, err
 	}
 	rep := &Report{
-		Name: "events",
-		Title: "Участие в мероприятиях",
+		Name:    "events",
+		Title:   "Участие в мероприятиях",
 		Headers: []string{"Дата", "Мероприятие", "Тип", "Место", "Мама", "Статус"},
-		Rows: [][]string{},
-		Totals: []Total{},
+		Rows:    [][]string{},
+		Totals:  []Total{},
 	}
 	mothers := map[int]bool{}
 	counts := map[string]int{}
@@ -119,11 +183,11 @@ func (s *Service) mothers(from, to, problemType string) (*Report, error) {
 		return nil, err
 	}
 	rep := &Report{
-		Name: "mothers",
-		Title: "Подопечные",
+		Name:    "mothers",
+		Title:   "Подопечные",
 		Headers: []string{"№", "Мама", "Телефон", "Обратилась", "Детей", "Тип проблемы", "Ситуация", "Источник дохода", "Доход, ₽", "Анкета", "Статус", "Выдач помощи", "Заявок", "Консультаций", "Психолог", "Юрист", "Батюшка", "Центр занятости", "Мероприятий"},
-		Rows: [][]string{},
-		Totals: []Total{},
+		Rows:    [][]string{},
+		Totals:  []Total{},
 	}
 	children, active, totalRequests, totalConsultations, totalEvents := 0, 0, 0, 0, 0
 	totalPsychologist, totalLawyer, totalPriest, totalEmployment := 0, 0, 0, 0

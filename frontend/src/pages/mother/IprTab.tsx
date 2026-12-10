@@ -1,223 +1,350 @@
 import { useState } from 'react'
-import { getIPR } from '../../api/mothers'
-import { useLoad } from '../../hooks/useLoad'
+import { addIprNote, addIprTask, createIprBlock, getIpr, setIprTaskCompleted, updateIprBlock } from '../../api/ipr'
 import LoadState from '../../components/LoadState'
-import { fmtDate } from '../../utils/format'
-import type { IprPlan, IprTask } from '../../types'
+import { useToast } from '../../components/Toast'
+import { useLoad } from '../../hooks/useLoad'
+import { errorText } from '../../api/client'
+import { fmtDate, fmtDateTime } from '../../utils/format'
+import type { IprBlock, IprNote, IprTask, IprTaskInput } from '../../types'
 
-const statusLabels: Record<string, string> = {
-  NOT_STARTED: 'Не начат',
-  IN_PROGRESS: 'В процессе',
-  WAITING_DECISION: 'Ожидает решения',
-  COMPLETED: 'Завершён',
+type TaskDraft = { title: string; due_date: string }
+
+function blocksWord(count: number) {
+  const lastTwo = count % 100
+  const last = count % 10
+  if (lastTwo >= 11 && lastTwo <= 14) return 'блоков'
+  if (last === 1) return 'блок'
+  if (last >= 2 && last <= 4) return 'блока'
+  return 'блоков'
 }
 
-const statusBadgeClass = (status: string) => {
-  if (status === 'COMPLETED') return 'task-badge task-badge-done'
-  if (status === 'IN_PROGRESS') return 'task-badge task-badge-progress'
-  if (status === 'WAITING_DECISION') return 'task-badge task-badge-wait'
-  return 'task-badge task-badge-todo'
+function NoteItem({ note, blockTitle }: { note: IprNote; blockTitle?: string }) {
+  return (
+    <article className="ipr-note-item">
+      <p>{note.text}</p>
+      <div className="ipr-note-meta">
+        <span>{note.author || 'Сотрудник'}</span>
+        <time dateTime={note.created_at}>{fmtDateTime(note.created_at)}</time>
+      </div>
+      {blockTitle && <span className="ipr-note-context">{blockTitle}</span>}
+    </article>
+  )
 }
 
-const statusBadgeLabel = (status: string) => statusLabels[status] || status
+function BlockCard({
+  motherId,
+  block,
+  notes,
+  onSaved,
+  onError,
+}: {
+  motherId: number
+  block: IprBlock
+  notes: IprNote[]
+  onSaved: (message: string) => void
+  onError: (message: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState(block.title)
+  const [goal, setGoal] = useState(block.goal)
+  const [taskForm, setTaskForm] = useState(false)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskDueDate, setTaskDueDate] = useState('')
+  const [noteForm, setNoteForm] = useState(false)
+  const [noteText, setNoteText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const done = block.tasks.filter((task) => task.completed).length
+  const isComplete = block.tasks.length > 0 && done === block.tasks.length
 
-function tryParseQuillDescription(raw: string): string | null {
-  try {
-    const obj = JSON.parse(raw)
-    if (obj.state && Array.isArray(obj.state)) {
-      const texts = obj.state
-        .filter((s: any) => s.T && typeof s.T === 'string')
-        .map((s: any) => s.T)
-      return texts.join(' ') || null
+  const save = async (action: () => Promise<unknown>, message: string) => {
+    setBusy(true)
+    try {
+      await action()
+      onSaved(message)
+      return true
+    } catch (error) {
+      onError(errorText(error))
+      return false
+    } finally {
+      setBusy(false)
     }
-  } catch {
   }
-  return null
-}
 
-function TaskItem({ task }: { task: IprTask }) {
-  const isCompleted = task.status === 'COMPLETED'
-  const descText = task.description ? tryParseQuillDescription(task.description) : null
+  const saveBlock = async (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    if (await save(() => updateIprBlock(motherId, block.id, { title, goal }), 'Изменения блока сохранены')) setEditing(false)
+  }
 
-  return (
-    <div className={`ipr-task ${isCompleted ? 'task-completed' : ''} ${task.is_overdue ? 'task-overdue' : ''}`}>
-      <div className="ipr-task-left">
-        <span className={`task-check ${isCompleted ? 'check-done' : task.status === 'IN_PROGRESS' ? 'check-progress' : ''}`}>
-          {isCompleted ? '✓' : task.status === 'IN_PROGRESS' ? '◐' : '○'}
-        </span>
-        <div className="ipr-task-info">
-          <span className="task-title">{task.title || 'Без названия'}</span>
-          {descText && <span className="task-desc-text">{descText}</span>}
-        </div>
-      </div>
-      <div className="ipr-task-right">
-        <span className={statusBadgeClass(task.status)}>{statusBadgeLabel(task.status)}</span>
-        {task.is_overdue && <span className="badge badge-danger">Просрочено</span>}
-        {task.absolute_due_date && (
-          <span className="task-due">до {fmtDate(task.absolute_due_date)}</span>
-        )}
-        {task.completion_date && (
-          <span className="task-done-date">✓ {fmtDate(task.completion_date)}</span>
-        )}
-      </div>
-    </div>
-  )
-}
+  const saveTask = async (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    const task: IprTaskInput = { title: taskTitle.trim(), ...(taskDueDate ? { due_date: taskDueDate } : {}) }
+    if (await save(() => addIprTask(motherId, block.id, task), 'Задача добавлена')) {
+      setTaskTitle('')
+      setTaskDueDate('')
+      setTaskForm(false)
+    }
+  }
 
-function StageSection({ stage }: { stage: { stage_id: string; title: string; start_date?: string; end_date?: string; tasks: IprTask[] } }) {
-  const [isOpen, setIsOpen] = useState(true)
-  const completedTasks = stage.tasks.filter((t) => t.status === 'COMPLETED').length
-  const totalTasks = stage.tasks.length
-  const stageProgress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+  const saveNote = async (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    if (await save(() => addIprNote(motherId, noteText, block.id), 'Заметка добавлена')) {
+      setNoteText('')
+      setNoteForm(false)
+    }
+  }
+
+  const toggleTask = (task: IprTask) => {
+    void save(() => setIprTaskCompleted(motherId, task.id, !task.completed), task.completed ? 'Задача возвращена в работу' : 'Задача отмечена выполненной')
+  }
 
   return (
-    <div className="ipr-stage">
-      <button className="ipr-stage-header" onClick={() => setIsOpen(!isOpen)}>
-        <span className="stage-arrow">{isOpen ? '▾' : '▸'}</span>
-        <div className="stage-info">
-          <span className="stage-title">{stage.title}</span>
-          {(stage.start_date || stage.end_date) && (
-            <span className="stage-dates">
-              {stage.start_date && fmtDate(stage.start_date)}
-              {stage.start_date && stage.end_date && ' — '}
-              {stage.end_date && fmtDate(stage.end_date)}
+    <article className="ipr-block-card">
+      <div className="ipr-block-heading">
+        {editing ? (
+          <form className="ipr-edit-form" onSubmit={saveBlock}>
+            <label className="ipr-field-label">Название блока
+              <input value={title} maxLength={200} required onChange={(event) => setTitle(event.target.value)} />
+            </label>
+            <label className="ipr-field-label">Цель блока
+              <textarea value={goal} maxLength={2000} rows={3} onChange={(event) => setGoal(event.target.value)} />
+            </label>
+            <div className="ipr-form-actions">
+              <button className="btn btn-primary btn-small" type="submit" disabled={busy}>Сохранить</button>
+              <button className="btn btn-small" type="button" onClick={() => setEditing(false)}>Отмена</button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className="ipr-block-title-line">
+              <h3>{block.title}</h3>
+              <span className={`ipr-status ${isComplete ? 'is-complete' : ''}`}>{isComplete ? 'Выполнен' : 'В работе'}</span>
+            </div>
+            {block.goal && <p className="ipr-block-goal">{block.goal}</p>}
+          </>
+        )}
+      </div>
+
+      <div className="ipr-task-list" aria-label="Задачи блока">
+        {block.tasks.map((task) => (
+          <label key={task.id} className={`ipr-task-row ${task.completed ? 'is-done' : ''}`}>
+            <input
+              type="checkbox"
+              checked={task.completed}
+              disabled={busy}
+              onChange={() => toggleTask(task)}
+              aria-label={`Отметить задачу выполненной: ${task.title}`}
+            />
+            <span className="ipr-task-copy">
+              <span>{task.title}</span>
+              <small>{task.completed && task.completed_at
+                ? `Выполнено ${fmtDate(task.completed_at)}`
+                : task.due_date ? `До ${fmtDate(task.due_date)}` : 'Срок не указан'}</small>
             </span>
-          )}
-        </div>
-        <div className="stage-progress-mini">
-          <div className="stage-progress-track">
-            <div className="stage-progress-fill" style={{ width: `${stageProgress}%` }} />
-          </div>
-          <span className="stage-progress-text">
-            {completedTasks}/{totalTasks}
-          </span>
-        </div>
-      </button>
-      {isOpen && (
-        <div className="ipr-tasks">
-          {stage.tasks.length === 0 && <p className="muted" style={{ paddingLeft: '28px' }}>Нет задач</p>}
-          {stage.tasks.map((t) => (
-            <TaskItem key={t.task_id} task={t} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function IPRCard({ plan }: { plan: IprPlan }) {
-  const progressPercent = Math.round(plan.progress)
-  const statusLabel = statusLabels[plan.status] || plan.status
-  const isCompleted = plan.status === 'COMPLETED'
-  const isInProgress = plan.status === 'IN_PROGRESS'
-
-  return (
-    <div className="card ipr-card">
-      <div className="ipr-card-header">
-        <div className="ipr-card-title-row">
-          <h3 className="ipr-plan-title">{plan.title}</h3>
-          <span className={`ipr-status-badge ${isCompleted ? 'ipr-status-done' : isInProgress ? 'ipr-status-active' : ''}`}>
-            {statusLabel}
-          </span>
-        </div>
-        {plan.mentor_name && (
-          <div className="ipr-mentor">
-            <span className="ipr-mentor-icon"></span> {plan.mentor_name}
-          </div>
-        )}
-      </div>
-
-      <div className="ipr-meta-row">
-        <div className="ipr-meta-item">
-          <span>
-            {fmtDate(plan.start_date)}
-            {plan.end_date && ` — ${fmtDate(plan.end_date)}`}
-          </span>
-        </div>
-        <div className="ipr-meta-item">
-          <span>{plan.total_tasks} задач</span>
-        </div>
-      </div>
-
-      <div className="ipr-progress-section">
-        <div className="ipr-progress-header">
-          <span className="ipr-progress-label">Общий прогресс</span>
-          <span className="ipr-progress-percent">{progressPercent}%</span>
-        </div>
-        <div className="ipr-progress-track">
-          <div
-            className={`ipr-progress-fill ${isCompleted ? 'ipr-progress-done' : ''}`}
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-        <span className="ipr-progress-detail">
-          {plan.completed_tasks} из {plan.total_tasks} задач выполнено
-        </span>
-      </div>
-
-      {plan.goals && plan.goals.length > 0 && (
-        <div className="ipr-goals-section">
-          <span className="ipr-section-label"> Цели</span>
-          <div className="ipr-goals-list">
-            {plan.goals.map((goal, i) => (
-              <span key={i} className="ipr-goal-chip">{goal}</span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="ipr-stages-section">
-        <span className="ipr-section-label">Этапы</span>
-        {plan.stages.map((stage) => (
-          <StageSection key={stage.stage_id} stage={stage} />
+          </label>
         ))}
       </div>
-    </div>
+
+      {notes.length > 0 && (
+        <div className="ipr-block-notes">
+          {notes.map((note) => <NoteItem key={note.id} note={note} />)}
+        </div>
+      )}
+
+      {taskForm && (
+        <form className="ipr-inline-form" onSubmit={saveTask}>
+          <label className="ipr-field-label">Новая задача
+            <input value={taskTitle} maxLength={300} required autoFocus placeholder="Например, записаться к врачу" onChange={(event) => setTaskTitle(event.target.value)} />
+          </label>
+          <label className="ipr-field-label">Срок выполнения
+            <input type="date" value={taskDueDate} onChange={(event) => setTaskDueDate(event.target.value)} />
+          </label>
+          <div className="ipr-form-actions">
+            <button className="btn btn-primary btn-small" type="submit" disabled={busy}>Добавить задачу</button>
+            <button className="btn btn-small" type="button" onClick={() => setTaskForm(false)}>Отмена</button>
+          </div>
+        </form>
+      )}
+
+      {noteForm && (
+        <form className="ipr-inline-form" onSubmit={saveNote}>
+          <label className="ipr-field-label">Заметка к блоку
+            <textarea value={noteText} maxLength={5000} rows={3} required autoFocus placeholder="Запишите договорённости или наблюдения" onChange={(event) => setNoteText(event.target.value)} />
+          </label>
+          <div className="ipr-form-actions">
+            <button className="btn btn-primary btn-small" type="submit" disabled={busy}>Сохранить заметку</button>
+            <button className="btn btn-small" type="button" onClick={() => setNoteForm(false)}>Отмена</button>
+          </div>
+        </form>
+      )}
+
+      <div className="ipr-block-actions">
+        {!editing && <button type="button" className="ipr-text-button" onClick={() => { setTitle(block.title); setGoal(block.goal); setEditing(true) }}>Изменить блок</button>}
+        {!taskForm && <button type="button" className="ipr-text-button" onClick={() => setTaskForm(true)}>+ Добавить задачу</button>}
+        {!noteForm && <button type="button" className="ipr-text-button" onClick={() => setNoteForm(true)}>Добавить заметку</button>}
+        <span className="ipr-task-count">{done} из {block.tasks.length} задач</span>
+      </div>
+    </article>
   )
 }
 
 export default function IprTab({ motherId }: { motherId: number }) {
-  const { data, error } = useLoad(() => getIPR(motherId), [motherId])
+  const { data, error, reload } = useLoad(() => getIpr(motherId), [motherId])
+  const toast = useToast()
+  const [showCreate, setShowCreate] = useState(true)
+  const [title, setTitle] = useState('')
+  const [goal, setGoal] = useState('')
+  const [tasks, setTasks] = useState<TaskDraft[]>([{ title: '', due_date: '' }])
+  const [generalNote, setGeneralNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
   if (!data) return <LoadState error={error} />
 
-  const plans: IprPlan[] = data
-  const active = plans.filter((p) => p.status !== 'COMPLETED')
-  const completed = plans.filter((p) => p.status === 'COMPLETED')
+  const blocks = data.blocks || []
+  const notes = data.notes || []
+  const allTasks = blocks.flatMap((block) => block.tasks || [])
+  const completeTasks = allTasks.filter((task) => task.completed).length
+  const progress = allTasks.length ? Math.round((completeTasks / allTasks.length) * 100) : 0
+
+  const saveBlock = async (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    const taskInputs = tasks
+      .filter((task) => task.title.trim())
+      .map((task) => ({ title: task.title.trim(), ...(task.due_date ? { due_date: task.due_date } : {}) }))
+    if (taskInputs.length === 0) {
+      toast('Добавьте хотя бы одну задачу', true)
+      return
+    }
+    setBusy(true)
+    try {
+      await createIprBlock(motherId, { title: title.trim(), goal: goal.trim(), tasks: taskInputs })
+      setTitle('')
+      setGoal('')
+      setTasks([{ title: '', due_date: '' }])
+      toast('Блок добавлен в план')
+      reload()
+    } catch (saveError) {
+      toast(errorText(saveError), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveGeneralNote = async (event: { preventDefault: () => void }) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await addIprNote(motherId, generalNote)
+      setGeneralNote('')
+      toast('Заметка сохранена')
+      reload()
+    } catch (saveError) {
+      toast(errorText(saveError), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaved = (message: string) => {
+    toast(message)
+    reload()
+  }
+
+  const blockTitles = new Map(blocks.map((block) => [block.id, block.title]))
 
   return (
-    <div className="ipr-page">
-      {active.length > 0 && (
-        <section className="ipr-section">
-          <h2 className="ipr-section-title">
-            <span className="section-icon"></span> Активные планы
-          </h2>
-          <div className="ipr-card-list">
-            {active.map((p) => (
-              <IPRCard key={p.plan_id} plan={p} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {completed.length > 0 && (
-        <section className="ipr-section">
-          <h2 className="ipr-section-title">
-            <span className="section-icon"></span> Завершённые планы
-          </h2>
-          <div className="ipr-card-list">
-            {completed.map((p) => (
-              <IPRCard key={p.plan_id} plan={p} />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {plans.length === 0 && (
-        <div className="card ipr-empty">
-          <h3>Индивидуальные планы развития</h3>
-          <p className="muted">ИПР пока не назначены</p>
+    <div className="ipr-workspace">
+      <header className="ipr-page-header">
+        <div>
+          <h2>Индивидуальный план развития</h2>
         </div>
-      )}
+        <button className="btn btn-primary" type="button" onClick={() => setShowCreate((value) => !value)}>
+          {showCreate ? 'Скрыть форму' : '+ Новый блок'}
+        </button>
+      </header>
+
+      <section className="ipr-overview" aria-label="Общий прогресс плана">
+        <div className="ipr-overview-copy">
+          <strong>Выполнено {completeTasks} из {allTasks.length} задач</strong>
+          <span>{blocks.length} {blocksWord(blocks.length)} · {progress}% плана</span>
+        </div>
+        <div className="ipr-progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Прогресс ИПР">
+          <div className="ipr-progress-fill" style={{ width: `${progress}%` }} />
+        </div>
+      </section>
+
+      <div className="ipr-columns">
+        <section className="ipr-block-column" aria-label="Блоки плана">
+          {blocks.length ? blocks.map((block) => (
+            <BlockCard
+              key={block.id}
+              motherId={motherId}
+              block={block}
+              notes={notes.filter((note) => note.block_id === block.id)}
+              onSaved={handleSaved}
+              onError={(message) => toast(message, true)}
+            />
+          )) : (
+            <div className="ipr-empty-state">
+              <span className="ipr-empty-mark" aria-hidden="true">＋</span>
+              <h3>План пока пуст</h3>
+              {!showCreate && <button className="btn btn-primary" type="button" onClick={() => setShowCreate(true)}>Создать первый блок</button>}
+            </div>
+          )}
+        </section>
+
+        <aside className="ipr-side-column">
+          {showCreate && (
+            <section className="ipr-side-card" id="ipr-create">
+              <h3>Новый блок</h3>
+              <form onSubmit={saveBlock}>
+                <label className="ipr-field-label">Название блока *
+                  <input value={title} maxLength={200} required placeholder="Например, здоровье семьи" onChange={(event) => setTitle(event.target.value)} />
+                </label>
+                <label className="ipr-field-label">Цель блока
+                  <textarea value={goal} maxLength={2000} rows={3} placeholder="Какого результата хочется достичь?" onChange={(event) => setGoal(event.target.value)} />
+                </label>
+                <div className="ipr-task-draft-heading">
+                  <strong>Задачи *</strong>
+                </div>
+                {tasks.map((task, index) => (
+                  <div className="ipr-draft-task" key={index}>
+                    <label className="ipr-field-label">Задача {index + 1}{index === 0}
+                      <input
+                        value={task.title}
+                        maxLength={300}
+                        required={index === 0}
+                        placeholder="Например, записаться к врачу"
+                        onChange={(event) => setTasks((items) => items.map((item, taskIndex) => taskIndex === index ? { ...item, title: event.target.value } : item))}
+                      />
+                    </label>
+                    <label className="ipr-field-label">Срок выполнения
+                      <input type="date" value={task.due_date} onChange={(event) => setTasks((items) => items.map((item, taskIndex) => taskIndex === index ? { ...item, due_date: event.target.value } : item))} />
+                    </label>
+                    {index > 0 && <button type="button" className="ipr-remove-draft" onClick={() => setTasks((items) => items.filter((_, taskIndex) => taskIndex !== index))}>Убрать задачу</button>}
+                  </div>
+                ))}
+                <button className="ipr-text-button ipr-add-draft" type="button" disabled={tasks.length >= 50} onClick={() => setTasks((items) => [...items, { title: '', due_date: '' }])}>+ Добавить ещё задачу</button>
+                <button className="btn btn-primary ipr-submit" type="submit" disabled={busy}>Создать блок</button>
+              </form>
+            </section>
+          )}
+
+          <section className="ipr-side-card ipr-notes-card">
+            <h3>Заметки к плану</h3>
+            {(
+              <div className="ipr-note-list">
+                {notes.slice(0, 8).map((note) => <NoteItem key={note.id} note={note} blockTitle={note.block_id ? blockTitles.get(note.block_id) : undefined} />)}
+              </div>
+            )}
+            <form className="ipr-general-note-form" onSubmit={saveGeneralNote}>
+              <label className="ipr-field-label">Новая заметка
+                <textarea value={generalNote} maxLength={5000} rows={3} required placeholder="Добавьте договорённости или наблюдения" onChange={(event) => setGeneralNote(event.target.value)} />
+              </label>
+              <button className="btn ipr-note-submit" type="submit" disabled={busy}>Сохранить заметку</button>
+            </form>
+          </section>
+        </aside>
+      </div>
     </div>
   )
 }

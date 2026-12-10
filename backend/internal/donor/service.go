@@ -7,7 +7,7 @@ import (
 type Repository interface {
 	SaveDonor(d *Donor) error
 	UpdateDonor(d *Donor) error
-	DonorById(id int) (*Donor, error) 
+	DonorById(id int) (*Donor, error)
 	ListDonors(q string) ([]*Summary, error)
 	SaveDonation(n *Donation) error
 	DonationsByDonor(donorId int) ([]*Donation, error)
@@ -63,13 +63,13 @@ func (s *Service) List(q string) ([]*Summary, error) {
 	return s.repo.ListDonors(q)
 }
 
-func (s *Service) AddDonation(donorId, amount int, date, comment string) (*Donation, error) {
-	n, err := NewDonation(donorId, amount, date, comment, time.Now())
+func (s *Service) AddDonation(donorId int, donationType string, amount int, itemDescription string, quantity int, date, comment string) (*Donation, error) {
+	n, err := NewDonation(donorId, donationType, amount, itemDescription, quantity, date, comment, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	if _, err := s.repo.DonorById(donorId); err != nil {
-		return nil, err 
+		return nil, err
 	}
 	if err := s.repo.SaveDonation(n); err != nil {
 		return nil, err
