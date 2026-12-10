@@ -18,7 +18,6 @@ const fields: FieldInfo[] = [
   { key: 'email', label: 'Email', type: 'text' },
   { key: 'registration', label: 'Место регистрации', type: 'text' },
   { key: 'living', label: 'Место проживания', type: 'text' },
-  { key: 'religion', label: 'Вероисповедание', type: 'text' },
   { key: 'education', label: 'Образование', type: 'text' },
   { key: 'profession', label: 'Профессия и опыт работы', type: 'text' },
   { key: 'income_source', label: 'Источник дохода', type: 'text' },
@@ -72,7 +71,7 @@ function ProfileModal({ motherId, profile, onClose, onSaved }: { motherId: numbe
   }
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const body: Record<string, string | number> = { situation: form.situation, problem_type: form.problem_type, expected_help: form.expected_help }
+    const body: Record<string, string | number> = { situation: form.situation, problem_type: form.problem_type, expected_help: form.expected_help, religion: profile.religion }
     for (const f of fields) {
       body[f.key] = f.type === 'number' ? Number(form[f.key]) : form[f.key]
     }
